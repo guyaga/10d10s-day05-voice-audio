@@ -210,17 +210,31 @@ async function cmdDialogue(a) {
 
 // ---------- music ----------
 async function cmdMusic(a) {
-  if (!a.prompt) die("Describe the music with --prompt \"...\"");
-  const body = { prompt: a.prompt, model_id: a.model || DEFAULTS.music };
-  if (a.seconds) body.music_length_ms = Math.round(Number(a.seconds) * 1000);
-  if (a.instrumental) body.force_instrumental = true;
+  // --plan plan.json: timed sections (chunks) that music_v2/v2_5 always keep to the millisecond.
+  // A plain --prompt only suggests a shape; "drop at 0:31" in a prompt is often ignored.
+  let body;
+  if (a.plan) {
+    if (!fs.existsSync(a.plan)) die(`plan file not found: ${a.plan}`);
+    const plan = JSON.parse(fs.readFileSync(a.plan, "utf8").replace(/^\uFEFF/, ""));
+    const chunks = plan.chunks || plan;
+    if (!Array.isArray(chunks) || !chunks.length) die('the plan needs "chunks": [{ "duration_ms": 8000, "positive_styles": [...], "text": "[Intro]" }, ...]');
+    for (const c of chunks) if (!(c.duration_ms >= 3000 && c.duration_ms <= 120000)) die("each chunk needs duration_ms between 3000 and 120000");
+    // force_instrumental works only with a prompt, so with a plan "instrumental" goes into each chunk's styles
+    if (a.instrumental) for (const c of chunks) c.negative_styles = [...new Set([...(c.negative_styles || []), "vocals", "singing", "voice", "lyrics"])];
+    body = { composition_plan: { chunks }, model_id: a.model || DEFAULTS.music };
+  } else {
+    if (!a.prompt) die("Describe the music with --prompt \"...\" (or give timed sections with --plan plan.json)");
+    body = { prompt: a.prompt, model_id: a.model || DEFAULTS.music };
+    if (a.seconds) body.music_length_ms = Math.round(Number(a.seconds) * 1000);
+  }
+  if (a.instrumental && !a.plan) body.force_instrumental = true;
   if (body.music_length_ms && (body.music_length_ms < 3000 || body.music_length_ms > 600000)) die("Music length must be 3 to 600 seconds");
   const out = outPath(a, "output/music.mp3");
   if (dry(a, "POST /v1/music", body)) return;
   const r = route(a);
   if (r.via === "cli") cli(["music", "compose", "-o", out], { body, key: r.key });
   else fs.writeFileSync(out, (await api("POST", "/v1/music", { key: r.key, json: body })).buffer);
-  report({ file: out, via: r.via, model: body.model_id, instrumental: !!body.force_instrumental, duration: probeDuration(out) });
+  report({ file: out, via: r.via, model: body.model_id, instrumental: !!a.instrumental, ...(a.plan ? { sections: body.composition_plan.chunks.length } : {}), duration: probeDuration(out) });
 }
 
 async function cmdVideoMusic(a) {

@@ -34,3 +34,23 @@ A good prompt names: genre, mood, instruments, tempo (BPM), and the arc.
 | Impact | "Deep cinematic boom with a short tail" |
 
 Higher `--influence` follows the words more closely and varies less (default 0.3).
+
+## Timed sections for a film (`--plan`)
+
+A prompt can't place a drop at an exact second; a composition plan can. Each chunk is 3-120 s and
+music_v2_5 keeps every duration. Plan the chunks from the edit: one chunk per beat (intro, turn, peak,
+drop under a spoken line, resolve, end card). With `--instrumental` the script adds "no vocals" to each
+chunk (the API's `force_instrumental` works only with a prompt).
+
+```json
+{ "chunks": [
+  { "duration_ms": 8500,  "text": "[Intro]",      "positive_styles": ["cinematic film score", "solo felt piano", "intimate", "72 BPM", "D major", "great production quality"] },
+  { "duration_ms": 5000,  "text": "[Swell]",      "positive_styles": ["strings swell in", "rising", "wonder"] },
+  { "duration_ms": 8000,  "text": "[Peak]",       "positive_styles": ["full orchestra", "big low drums", "epic", "loud"] },
+  { "duration_ms": 5000,  "text": "[Breakdown]",  "positive_styles": ["sudden drop to near silence", "one sustained high string"], "negative_styles": ["drums"] },
+  { "duration_ms": 11000, "text": "[Resolution]", "positive_styles": ["warm piano theme returns", "hopeful"] },
+  { "duration_ms": 4000,  "text": "[Outro]",      "positive_styles": ["final warm chord", "held", "fading out"] }
+] }
+```
+`node $SK/scripts/el.mjs music --plan plan.json --instrumental -o score.mp3`. Check the shape after:
+`ffmpeg -i score.mp3 -af ebur128 -f null -` shows the loudness per moment.

@@ -56,6 +56,8 @@ node $SK/scripts/el.mjs dialogue --file scene.txt --voices "Dana=Sarah,Avi=Georg
 
 # music (instrumental, exact length) and music scored to a video
 node $SK/scripts/el.mjs music --prompt "warm lo-fi, soft keys, 85 BPM" --seconds 30 --instrumental -o out/bed.mp3
+# music cut to a film: timed sections (kept to the millisecond on music_v2_5), see references/music-sfx.md
+node $SK/scripts/el.mjs music --plan plan.json --instrumental -o out/score.mp3
 node $SK/scripts/el.mjs video-music --video cut.mp4 --prompt "tense build, then release" --tags "cinematic,minimal" -o out/score.mp3
 
 # sound effect
@@ -83,8 +85,9 @@ sounds `[laughs] [sighs] [gasps] [clears throat]`, short scene directions `[Quie
 `...` adds a pause, CAPITALS add emphasis, short sentences speed up. There is no speed slider on v4.
 More tags and recipes: `references/voice-direction.md`.
 
-Before a big job, test one short line. On important jobs, check that no tag was read aloud: the
-`words` list in the timings file has the spoken words only, so compare it with the script.
+Before a big job, test one short line. On important jobs, check that no tag was read aloud. The
+`words` list is aligned to the script you sent, so it can't show that: transcribe the audio (Whisper or
+the `gemini-transcribe` skill) and compare with the script.
 
 ## 4. Hand-off to video skills (timestamps)
 
@@ -104,8 +107,10 @@ Details and an ffmpeg mix recipe: `references/handoff.md`.
 
 ## 5. Music and sound effects
 
-- Music prompts: genre, mood, instruments, BPM, structure ("soft intro, builds at 0:20"). Add
-  `--instrumental` for any bed under a voice. 3 to 600 s. Prompt guide: `references/music-sfx.md`.
+- Music prompts: genre, mood, instruments, BPM, structure. Add `--instrumental` for any bed under a voice.
+- **Music for a cut film: use `--plan`.** Times written in a prompt ("drop at 0:31") are only hints and are
+  often ignored. A plan's sections (`chunks`, 3-120 s each) are always kept on music_v2_5, so the swell,
+  the drop and the ending land on your cuts. Example in `references/music-sfx.md`. 3 to 600 s. Prompt guide: `references/music-sfx.md`.
 - Video to music: give the finished cut (up to 600 s, 200 MB). `--sfx` adds sound cues from the picture.
 - Under narration, mix music around -20 dB below the voice (`volume=0.18` to `0.22` in ffmpeg).
 

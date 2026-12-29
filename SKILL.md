@@ -80,6 +80,9 @@ node $SK/scripts/el.mjs isolate --file rec.wav -o rec_clean.wav                 
 - **Hebrew voice:** don't settle for a stock English voice. Run `library --lang he`, pick from the most used native
   Israeli voices (they come first), and use the voice_id with `--voice`. `--stability 0.6` gives a steadier read;
   use at most one audio tag per line, or none.
+- **Polish every Hebrew narration by default.** In a blind test (Dec 2026) the polished take was picked over the raw take,
+  Voice Changer and Audio Isolation: it removes the metallic edge of TTS. Run `polish` on each line before it goes
+  into a video, then keep the raw take beside it in case the user prefers it.
 - **Refining a take:** `polish` is subtle by design (high-pass 80 Hz, +1.5 dB at 200 Hz, -2.5 dB around 4.5 kHz,
   de-esser, 2.2:1 compression, -16 LUFS). `change` keeps timing (cadence 0) but can soften a word, and `isolate`
   barely changes a clean TTS take. Compare versions at the same loudness, and transcribe again after `change`.

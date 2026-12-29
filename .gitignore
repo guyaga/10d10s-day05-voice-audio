@@ -1,0 +1,6 @@
+.env
+output/
+*.mp3
+*.wav
+*.timings.json
+node_modules/

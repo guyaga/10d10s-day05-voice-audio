@@ -1,261 +1,135 @@
 ---
 name: ai-voice-audio
-description: Generate voice narration, dialogue, music, and sound effects using the ElevenLabs API. Text-to-speech with Eleven v4 (the newest and best model, recommended), v4 Turbo for real-time, audio tags for emotion and delivery ([whispers], [laughs], [excited]), multi-speaker dialogue, instant voice cloning, 85 languages including Hebrew, music generation and SFX. Use when the user wants voiceovers, narration, a dialogue or podcast, background music, sound effects, to clone a voice, or to add audio to any project. Works with ai-video-editor for adding narration to videos.
+description: Make voiceovers, narration, dialogue, music and sound effects with ElevenLabs. Eleven v4 narration (Hebrew and 90+ languages, audio tags like [warm] [whispers] [laughs]) with word timestamps for video skills, multi-speaker dialogue, instant voice cloning, background music with Music v2.5 (instrumental, exact length, or scored to a video) and sound effects. Uses the official ElevenLabs CLI, or a plain API key. Use when the user wants a voiceover, narration, a podcast or dialogue, to clone a voice, background music, a sound effect, or audio plus timings for a video. With no ElevenLabs account, use the gemini-tts skill instead.
 allowed-tools: Bash, Read, Write, Glob
 ---
 
-# AI Voice & Audio (ElevenLabs, Eleven v4)
+# AI Voice & Audio (ElevenLabs)
 
-Generate professional voice narration, dialogue, music, and sound effects directly from Claude Code.
-
-## Setup
-
-1. **Get your API key** at [elevenlabs.io](https://elevenlabs.io) → Profile → API Keys
-2. Set it:
-   ```bash
-   # Windows (PowerShell, persistent)
-   setx ELEVEN_API_KEY "your-api-key-here"
-
-   # macOS / Linux
-   export ELEVEN_API_KEY=your-api-key-here
-   ```
-
-**Pricing:** Free tier gives ~10,000 characters/month. Starter plan ($5/mo) gives 30,000. Enough for learning.
-
-## Models: use Eleven v4
-
-| Model | ID | Best for | Max chars / request |
-|-------|-----|----------|---------------------|
-| **Eleven v4** ⭐ | `eleven_v4` | **Default. Use this.** Narration, audiobooks, characters, ads, anything where quality matters. 85 languages incl. Hebrew. | 10,000 |
-| Eleven v4 Turbo | `eleven_v4_turbo` | Real-time: voice agents, interactive apps. Very high quality at low latency. | 10,000 |
-| Flash v2.5 | `eleven_flash_v2_5` | Ultra-low latency, 32 languages, **no Hebrew**. | 40,000 |
-
-**Rule: always use `eleven_v4`.** Use `eleven_v4_turbo` only when the user needs speed or real-time. **Never use `eleven_v3`, `eleven_multilingual_v2` or older models unless the user explicitly names that model.** If old notes, code or a previous project say `eleven_v3`, switch it to `eleven_v4` (and drop `style` / `speed` / `use_speaker_boost` from the voice settings). **How to talk about it:** the user never has to choose a model or tune settings. When installing, updating or first testing, tell them in one line that the skill already uses the best model (Eleven v4) with settings tuned for great results, so they can just ask for what they want. These are good defaults, not locks: if the user asks for a different model, more or less expressive delivery, other stability/similarity values, or any other tweak, just do it. Encourage them to play with audio tags.
-
-### What changed from v3 (important)
-
-- **Only two voice settings: `stability` and `similarity_boost`.** `style`, `speed` and `use_speaker_boost` are gone. The API accepts them but ignores them, so don't send them. SSML is not supported.
-- **Delivery is controlled by audio tags and punctuation** (see below), not sliders.
-- **Voice clones are much more accurate.** A clone on v4 can sound noticeably different from the same clone on v3, usually more like the real person. It also reproduces flaws in the recording (noise, room echo, harsh S sounds), so clean source audio matters more than ever.
-- **Native accent across languages.** Same language as the clone's recording: accent preserved. Different language: v4 speaks it fluently, without carrying the original accent. (A Hebrew clone speaking English sounds like fluent English, not Hebrew-accented English.)
-- **Voice Design voices** work on v4 but may perform less well than on earlier models.
-
-## Text-to-Speech
-
-### Step 1: Pick a voice
+One script does everything: `scripts/el.mjs` (Node 18+, no npm installs). It uses the official
+**ElevenLabs CLI** when it is installed, and the REST API with a key when it is not.
 
 ```bash
-curl -s "https://api.elevenlabs.io/v1/voices" -H "xi-api-key: $ELEVEN_API_KEY"
+SK=~/.claude/skills/ai-voice-audio          # Windows: $HOME/.claude/skills/ai-voice-audio
+node $SK/scripts/doctor.mjs                 # what is installed and connected, and the next step (free)
+node $SK/scripts/el.mjs <command> ...       # prints JSON: file, route used, model, duration
 ```
 
-Your own cloned voices appear here too (category `cloned`). Recommended premade voices:
+## 0. Setup (run the doctor first, every new machine)
 
-| Voice | Style | ID |
-|-------|-------|-----|
-| Roger | Laid-back, casual | `CwhRBWXzGAHq8TQ4Fs17` |
-| Sarah | Mature, confident | `EXAVITQu4vr4xnSDxMaL` |
-| Charlie | Deep, energetic | `IKne3meq5aSn9XLyUdCD` |
-| George | Warm storyteller | `JBFqnCBsd6RMkjVDRZzb` |
-| Laura | Enthusiastic | `FGY2WhTYpPnrIDTdsKH5` |
+`doctor.mjs` checks Node, ffmpeg, the CLI, the key, and reads the plan (free). Relay its "Next step"
+lines to the user word for word. The routes, best first:
 
-### Step 2: Generate speech
+1. **CLI + browser sign-in** (recommended): `npm install -g @elevenlabs/cli`, then `elevenlabs auth login`.
+   No account yet: `npx -y @elevenlabs/cli@latest onboard init` makes one and a key.
+2. **API key**: elevenlabs.io → Developers → API keys, saved as `ELEVENLABS_API_KEY`
+   (Windows `setx ELEVENLABS_API_KEY "..."`, then a new terminal; mac/Linux `export` in the shell profile).
+   The old name `ELEVEN_API_KEY` still works. A `.env` file in the working folder or skill folder works too.
+3. **No ElevenLabs at all**: hand off to the **gemini-tts** skill (free tier, same `GEMINI_API_KEY` as the
+   image skill, Hebrew included). Say so in one line, don't push a subscription.
+
+Never print, echo or commit a key. `--via cli|api` forces a route; the default `auto` takes the CLI when present.
+
+## 1. Defaults (already chosen, the user never has to pick)
+
+| Job | Model | Notes |
+|---|---|---|
+| Narration, dialogue | `eleven_v4` | Best quality, the only one with good Hebrew. Settings: only `stability` (0.5) and `similarity_boost` (0.8). |
+| Real-time / voice agents | `eleven_v4_turbo` | Only when the user needs speed. |
+| Music | `music_v2_5` | Always sent explicitly: the API default `music_v1` is removed on 31.01.2027. Music API needs a paid plan. |
+| Sound effects | `eleven_text_to_sound_v3` | 0.5 to 30 s, can loop. |
+
+Tell the user once, at install or first test: "the skill already uses the best model with tuned settings,
+just ask for what you want." Defaults are not locks: if they ask for another model or values, do it.
+Never fall back to `eleven_v3`, `eleven_multilingual_v2` or flash models on your own; on v4 the API ignores
+`style`, `speed` and `use_speaker_boost`, so don't send them.
+
+## 2. Commands
 
 ```bash
-curl -X POST "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb?output_format=mp3_44100_128" \
-  -H "xi-api-key: $ELEVEN_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "text": "[warm] Welcome back. [excited] Today we are building something REALLY cool... [laughs] let us go.",
-    "model_id": "eleven_v4",
-    "voice_settings": { "stability": 0.5, "similarity_boost": 0.8 }
-  }' \
-  --output ./output/narration.mp3
+# narration (+ word timings for video): Hebrew always with --lang he
+node $SK/scripts/el.mjs tts --file script.txt --voice Sarah --lang he --timestamps -o out/narration.mp3
+node $SK/scripts/el.mjs tts --text "[warm] Welcome back!" --voice George -o out/hello.mp3
+
+# dialogue: scene.txt has one "Name: text" per line
+node $SK/scripts/el.mjs dialogue --file scene.txt --voices "Dana=Sarah,Avi=George" --lang he --timestamps -o out/dialogue.mp3
+
+# music (instrumental, exact length) and music scored to a video
+node $SK/scripts/el.mjs music --prompt "warm lo-fi, soft keys, 85 BPM" --seconds 30 --instrumental -o out/bed.mp3
+node $SK/scripts/el.mjs video-music --video cut.mp4 --prompt "tense build, then release" --tags "cinematic,minimal" -o out/score.mp3
+
+# sound effect
+node $SK/scripts/el.mjs sfx --prompt "soft modern UI click" --seconds 1 -o out/click.mp3
+
+# voice clone, voices, credits
+node $SK/scripts/el.mjs clone --name "My voice" --files sample.mp3 [--denoise]
+node $SK/scripts/el.mjs voices --search warm
+node $SK/scripts/el.mjs usage
 ```
 
-### Hebrew and other non-English text: use Node or Python, not curl
+- `--voice` takes a voice id or a premade name: Roger, Sarah, Charlie, George, Laura. The user's own clones
+  are listed by `voices` (category `cloned`); remember the id they choose for the rest of the session.
+- Hebrew and other non-Latin text: write it to a UTF-8 file and use `--file`. The script sends it as JSON
+  on stdin, so Windows shells can't break it. Never build Hebrew into a curl command.
+- `--dry-run` prints the exact request and spends nothing. Use it when unsure.
+- Long scripts: one request holds a lot, but for videos narrate per scene/line (better pacing, and a fix
+  costs one line, not the whole take).
 
-On Windows the shell corrupts Hebrew characters passed to curl. Always write a small `.mjs` (or Python) file, and pass `language_code`:
+## 3. Directing the voice (v4)
 
-```javascript
-import * as fs from "node:fs";
-const VOICE_ID = "JBFqnCBsd6RMkjVDRZzb";
-const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE_ID}?output_format=mp3_44100_128`, {
-  method: "POST",
-  headers: { "xi-api-key": process.env.ELEVEN_API_KEY, "Content-Type": "application/json; charset=utf-8" },
-  body: JSON.stringify({
-    text: "[warm] היי, ברוכים הבאים. [excited] היום אנחנו בונים משהו ממש מגניב! [laughs]",
-    model_id: "eleven_v4",
-    language_code: "he",
-    voice_settings: { stability: 0.5, similarity_boost: 0.8 },
-  }),
-});
-if (!r.ok) throw new Error(await r.text());
-fs.writeFileSync("./output/narration-he.mp3", Buffer.from(await r.arrayBuffer()));
+Audio tags go in square brackets right before the words; they are performed, not read (works in Hebrew).
+Emotion `[warm] [excited] [sad] [sarcastic] [curious]`, delivery `[whispers] [shouting] [slowly] [quick pace]`,
+sounds `[laughs] [sighs] [gasps] [clears throat]`, short scene directions `[Quiet, measured narration]`.
+`...` adds a pause, CAPITALS add emphasis, short sentences speed up. There is no speed slider on v4.
+More tags and recipes: `references/voice-direction.md`.
+
+Before a big job, test one short line. On important jobs, check that no tag was read aloud: the
+`words` list in the timings file has the spoken words only, so compare it with the script.
+
+## 4. Hand-off to video skills (timestamps)
+
+`--timestamps` writes `<name>.timings.json` next to the audio. This is the contract the video skills
+(explainer-video, motion-studio, ai-video-editor) read:
+
+```json
+{ "schema": "voice-timings/1", "audio": "narration.mp3", "duration": 11.31, "model": "eleven_v4",
+  "language": "he", "text": "...",
+  "words": [ { "text": "סוכן", "start": 1.12, "end": 1.48 } ],
+  "segments": [ { "speaker": "Dana", "start": 0.0, "end": 3.2, "line": 0 } ],   // dialogue only
+  "alignment": { "characters": [...], "character_start_times_seconds": [...], "character_end_times_seconds": [...] } }
 ```
 
-Language codes: `he` Hebrew, `en` English, `ar` Arabic, `es` Spanish, `fr` French, `de` German, `ru` Russian. Leave it out and the model detects the language itself; set it for Hebrew to be safe.
+Tags are left out of `words`. Times are seconds from the start of the file. Give the video skill both files.
+Details and an ffmpeg mix recipe: `references/handoff.md`.
 
-### Voice settings (v4)
+## 5. Music and sound effects
 
-| Setting | Range | Low | High |
-|---------|-------|-----|------|
-| **stability** | 0–1 | More expressive, varied delivery, follows tags more freely | Steadier, closer to a fixed baseline |
-| **similarity_boost** | 0–1 | Looser, sometimes more natural | Sticks closer to the reference voice |
+- Music prompts: genre, mood, instruments, BPM, structure ("soft intro, builds at 0:20"). Add
+  `--instrumental` for any bed under a voice. 3 to 600 s. Prompt guide: `references/music-sfx.md`.
+- Video to music: give the finished cut (up to 600 s, 200 MB). `--sfx` adds sound cues from the picture.
+- Under narration, mix music around -20 dB below the voice (`volume=0.18` to `0.22` in ffmpeg).
 
-Starting points:
-- **Narration / course / podcast:** stability 0.5, similarity 0.8
-- **Ads, energetic reels, character acting:** stability 0.3, similarity 0.75
-- **Calm, meditation, corporate:** stability 0.7, similarity 0.8
-- **Your own cloned voice:** similarity 0.8–0.9
+## 6. Voice cloning
 
-## Directing the performance: audio tags and punctuation
+1 to 2 minutes of clean speech, one speaking style, quiet room, same mic distance. v4 copies everything,
+including noise and echo. Only clone a voice the user owns or has written consent for. Clones made
+before v4 work as they are and usually sound closer to the person.
 
-Put tags in square brackets **right before** the words they affect. They are performed, not read aloud (verified in Hebrew too).
+## 7. Costs (API prices, December 2026)
 
-| Kind | Examples |
-|------|----------|
-| Emotion | `[warm]` `[excited]` `[sad]` `[angry]` `[sarcastic]` `[curious]` `[thoughtful]` `[ecstatic]` `[annoyed]` |
-| Delivery | `[whispers]` `[shouting]` `[quietly]` `[under his breath]` `[measured]` `[slowly]` `[quick, light, playful pace]` |
-| Non-verbal | `[laughs]` `[soft chuckle]` `[giggle]` `[sighs]` `[gasps]` `[clears throat]` `[crying]` |
-| Scene direction | `[Quiet, measured narration]` `[Pause, dry amusement]` `[Gradually building energy]` |
-| Experimental | `[strong British accent]` `[sings]` and sound effects like `[applause]` |
+Eleven v4 about $0.08 per 1,000 characters (a 10 s Hebrew line is about 150 characters), music about
+$0.15 a minute, sound effects about $0.12 a minute. Plans include monthly credits; the free plan covers
+narration and effects, music needs a paid plan. `usage` shows what is left. Before anything over a few
+minutes of audio, tell the user the rough cost.
 
-- **Be specific.** `[low, gravelly voice]` beats a vague tag. Short scene directions work well on v4.
-- **Tags work best when the voice can plausibly do it.** v4 can whisper with a voice that never whispered in its recording, but results vary. Test before a big job.
-- **Punctuation shapes delivery:** `...` adds a pause and weight, CAPITALS add emphasis, short sentences speed things up, commas slow them down.
-- **Pace:** there is no speed slider on v4. Use `[slowly]`, `[quick pace]`, ellipses and sentence length instead.
+## Errors
 
-```text
-[Quiet, measured narration] The training court lay beneath the keep, its stone walls silvered with frost.
-[Pause, dry amusement] "You lost to a turnip cart yesterday," he said.
-It was a VERY long day [sighs] ... nobody listens anymore.
-```
+| Message | Fix |
+|---|---|
+| 401 / key refused | New key at elevenlabs.io → Developers → API keys, open a new terminal, run the doctor. |
+| 402 / plan | Music API is paid only. Offer the gemini-tts route for voice, or a music file the user owns. |
+| Hebrew sounds wrong | Was `--lang he` set and the model `eleven_v4`? Rewrite tricky words as they sound, regenerate only that line. |
+| A tag was read aloud | Shorter tag, right before the words, in square brackets. |
 
-## Dialogue (multiple speakers, one file)
-
-One request, several voices, natural turn-taking. Works with `eleven_v4`:
-
-```javascript
-import * as fs from "node:fs";
-const r = await fetch("https://api.elevenlabs.io/v1/text-to-dialogue?output_format=mp3_44100_128", {
-  method: "POST",
-  headers: { "xi-api-key": process.env.ELEVEN_API_KEY, "Content-Type": "application/json; charset=utf-8" },
-  body: JSON.stringify({
-    model_id: "eleven_v4",
-    inputs: [
-      { voice_id: "CwhRBWXzGAHq8TQ4Fs17", text: "[excited] Did you see the new voice model?" },
-      { voice_id: "EXAVITQu4vr4xnSDxMaL", text: "[skeptical] Another one? [sighs] How good can it be." },
-      { voice_id: "CwhRBWXzGAHq8TQ4Fs17", text: "[laughs] Just listen." },
-    ],
-  }),
-});
-fs.writeFileSync("./output/dialogue.mp3", Buffer.from(await r.arrayBuffer()));
-```
-
-Add `"language_code": "he"` for a Hebrew dialogue.
-
-## Voice cloning
-
-### Instant Voice Clone (seconds, from a short sample)
-
-```bash
-curl -X POST "https://api.elevenlabs.io/v1/voices/add" \
-  -H "xi-api-key: $ELEVEN_API_KEY" \
-  -F "name=My Voice" \
-  -F "description=My cloned voice for narration" \
-  -F "files=@voice-sample.mp3"
-```
-
-The response has a `voice_id`. Use it like any other voice, with `eleven_v4`.
-
-### Recording tips for v4 (it copies everything)
-
-1. **1–2 minutes** of clean speech is the sweet spot for an instant clone.
-2. **One speaking style** throughout. Don't mix shouting, whispering and reading in the same sample; v4 captures a single style best.
-3. **Quiet room, no echo, no music,** no fans or AC. v4 reproduces background noise and room sound.
-4. **Same mic, same distance.** Volume jumps and harsh S sounds in the sample will show up in the clone.
-5. **Speak the way you want the clone to sound.** Energetic sample, energetic clone.
-6. **Already have a clone from before?** It works on `eleven_v4` as is, no re-recording needed, and usually sounds even more like you.
-7. **Professional Voice Clones** (trained on longer recordings) work on v4 too: in ElevenLabs → My Voices, hover the voice and click + next to Eleven v4.
-
-## Music generation
-
-```bash
-curl -X POST "https://api.elevenlabs.io/v1/music" \
-  -H "xi-api-key: $ELEVEN_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "prompt": "Calm lo-fi hip hop beat with vinyl crackle, soft piano, and light drums",
-    "music_length_ms": 30000
-  }' \
-  --output ./output/background-music.mp3
-```
-
-| Mood | Prompt |
-|------|--------|
-| **Corporate/Tech** | "Clean modern corporate music, light synths, inspiring, upbeat" |
-| **Podcast intro** | "Short energetic podcast intro, electronic beats, 10 seconds" |
-| **Calm/Focus** | "Ambient lo-fi music, soft piano, rain sounds, study vibes" |
-| **Epic/Cinematic** | "Cinematic orchestral piece, dramatic build-up, strings and brass" |
-| **Social media** | "Trendy upbeat electronic music, catchy, Instagram reel energy" |
-
-## Sound effects
-
-```bash
-curl -X POST "https://api.elevenlabs.io/v1/sound-generation" \
-  -H "xi-api-key: $ELEVEN_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "text": "Notification chime, modern and clean, tech app style",
-    "duration_seconds": 2.0,
-    "prompt_influence": 0.3
-  }' \
-  --output ./output/notification.mp3
-```
-
-| Type | Prompt |
-|------|--------|
-| **UI/App** | "Soft click sound, modern mobile app interface" |
-| **Transition** | "Swoosh transition sound, smooth and fast" |
-| **Success** | "Achievement unlock sound, positive chime, game style" |
-| **Ambient** | "Coffee shop background noise, gentle chatter and cups" |
-| **Nature** | "Ocean waves gently crashing on a beach, relaxing" |
-
-## Integration with the video editor (Day 3)
-
-```bash
-# 1. narration (English example; for Hebrew use the Node template above)
-curl -X POST "https://api.elevenlabs.io/v1/text-to-speech/VOICE_ID" \
-  -H "xi-api-key: $ELEVEN_API_KEY" -H "Content-Type: application/json" \
-  -d '{"text": "[warm] Welcome to our product showcase...", "model_id": "eleven_v4"}' \
-  --output narration.mp3
-
-# 2. mix it into the video
-ffmpeg -i video.mp4 -i narration.mp3 \
-  -filter_complex "[1:a]volume=1.0[narr];[0:a][narr]amix=inputs=2:duration=first" \
-  -c:v copy output.mp4
-```
-
-Or just tell Claude Code: *"Generate a warm voiceover saying 'Welcome to our product...' with the George voice, then add it to D:/Videos/product-demo.mp4 as narration."*
-
-## Best practices
-
-1. **Always `eleven_v4`** (or `eleven_v4_turbo` for real-time). Never v3 or older unless the user explicitly asks.
-2. **Send only `stability` and `similarity_boost`.** Direct everything else with tags and punctuation.
-3. **Hebrew:** Node/Python script, `language_code: "he"`, never curl on Windows.
-4. **Test one short sentence first,** especially with new tags or a new clone.
-5. **Long scripts:** up to 10,000 characters per request; split longer text at paragraph breaks.
-6. **Verify tags weren't read aloud** on important jobs: run the file through speech-to-text (`POST /v1/speech-to-text`, `model_id: scribe_v1`) and read the transcript.
-7. **Save your clone's `voice_id`** and reuse it across projects.
-8. **Output to `./output/`** and check your credits before big generations.
-9. **The model keeps improving.** Re-test your voices every few weeks; results can shift.
-
-## Common use cases
-
-1. **Video narration** for tutorials, product demos, courses
-2. **Podcasts and dialogue** with two or more voices in one file
-3. **Audiobooks and character voices** directed with scene tags
-4. **Social media** reels, stories, TikToks
-5. **Background music and sound design**
-6. **Your own voice** reading anything, in 85 languages, fluently
-7. **Accessibility:** audio versions of written content
+Reference files: `references/voice-direction.md` (tags, settings, voices), `references/music-sfx.md`
+(prompts), `references/handoff.md` (timings contract, mixing), `references/cli-and-api.md` (raw commands).

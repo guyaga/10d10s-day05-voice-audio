@@ -2,261 +2,116 @@
   <img src="cover.jpg" alt="AI Voice & Audio — ElevenLabs" width="100%">
 </p>
 
-<h1 align="center">Day 5 — AI Voice & Audio</h1>
-<p align="center">
-  <strong>10 Days 10 Skills</strong> · Claude Code Course by <a href="https://bestguy.ai">Guy Aga</a>
-</p>
-<p align="center">
-  <img src="https://img.shields.io/badge/Service-ElevenLabs-E63B2E?style=flat-square" alt="ElevenLabs">
-  <img src="https://img.shields.io/badge/Skill-ai--voice--audio-111111?style=flat-square" alt="Skill">
-  <img src="https://img.shields.io/badge/Level-Beginner-E8E4DD?style=flat-square&labelColor=111111" alt="Beginner">
-</p>
+# AI Voice & Audio (ElevenLabs)
 
----
+A Claude Code skill that makes **voiceovers, narration, dialogue, music and sound effects** with ElevenLabs.
 
-## What is This?
+- **Narration** with Eleven v4, the newest model: Hebrew and 90+ languages, directed with audio tags like `[warm]`, `[whispers]`, `[laughs]`.
+- **Word timestamps** for every narration, so video skills can land titles and cuts on the exact word.
+- **Dialogue**: several voices in one file. **Voice cloning**: your own voice from a 1-2 minute recording.
+- **Music** with Music v2.5: instrumental beds at an exact length, or a score made from your video.
+- **Sound effects**: clicks, swooshes, room tone, from a sentence.
 
-This skill lets you **generate professional voiceovers, music, and sound effects** directly from Claude Code using ElevenLabs. Type what you want to say, pick a voice (or clone your own), and get studio-quality audio in seconds.
+Part of the video pack: it works on its own and hands audio plus timings to the video skills (explainer-video, motion-studio, ai-video-editor).
 
-### What Can You Do With It?
+## What you need
 
-| You Say | What Happens |
-|---------|-------------|
-| "Narrate this script with a warm male voice" | Professional voiceover in MP3 |
-| "Read this in Hebrew, excited at the start and whispering at the end" | One narration, emotion directed line by line |
-| "Make a two-person podcast dialogue about X" | Several voices in one audio file |
-| "Clone my voice from this recording" | Your voice, reading anything you type |
-| "Create background music for a tech video" | Custom AI-generated track |
-| "Generate a notification sound" | UI sound effect ready to use |
-| "Add voiceover to my video" | Narration generated + mixed into video (with Day 3 skill) |
-
-### Why ElevenLabs?
-
-| Feature | What It Means |
-|---------|---------------|
-| **Eleven v4** | The newest model: most natural voice yet, much more accurate voice clones, 85 languages |
-| **Voice Cloning** | Record 1 minute of your voice → AI speaks anything in YOUR voice |
-| **85 Languages** | Same voice, different language, spoken fluently: Hebrew, English, Spanish, anything |
-| **Music + SFX** | Not just voices — generate background music and sound effects too |
-| **Emotion control** | Audio tags like `[whispers]`, `[laughs]`, `[excited]` direct the performance line by line |
-
----
-
-## New: Eleven v4 (September 2026)
-
-The skill now uses **Eleven v4**, ElevenLabs' newest model. **You don't need to pick a model or tune any settings:** the skill already chooses the best model with settings tuned for great results. Just ask for what you want, and if you feel like playing, everything stays open. If you installed the skill before, update it (see [Already installed? Update to v4](#already-installed-update-to-v4)).
-
-| What changed | What it means for you |
+| | |
 |---|---|
-| **More natural voices** | Better quality, emotion and delivery than any previous model |
-| **Much more accurate clones** | Your cloned voice sounds more like you. It may sound different from how it sounded on v3 |
-| **Audio tags replace sliders** | Direct the performance with `[warm]`, `[whispers]`, `[laughs]`, `[slowly]` instead of style/speed settings |
-| **Fluent in every language** | A Hebrew clone speaking English sounds like fluent English, without carrying the Hebrew accent |
-| **Longer text** | Up to 10,000 characters per request (v3 allowed 5,000) |
-| **v4 Turbo** | A fast variant for real-time apps and voice agents |
+| **ElevenLabs account** | Free plan: about 10,000 credits a month, enough for narration and sound effects. **Music needs a paid plan** (Starter, $5/mo and up). |
+| **Sign-in** | Recommended: the official ElevenLabs CLI with a browser sign-in. Or an API key in `ELEVENLABS_API_KEY`. |
+| **Node.js 18+** | Already there if you use Claude Code. **ffmpeg** is optional (checks lengths, mixes audio into video). |
+| **Cost** (API prices) | Narration about $0.08 per 1,000 characters (a 10-second Hebrew line ≈ 150 characters). Music about $0.15 a minute. Effects about $0.12 a minute. |
 
----
+**No ElevenLabs account?** Use the [gemini-tts skill](https://github.com/guyaga/gemini-tts-skill) instead: free tier, the same `GEMINI_API_KEY` as the image skill, Hebrew included.
 
-## Prerequisites
-
-- [ ] **Claude Code** (Pro or Max subscription)
-- [ ] **ElevenLabs account** (free tier available)
-- [ ] **ElevenLabs API Key**
-
-> **This skill requires a separate API key** from ElevenLabs (not the same Gemini key from Days 1-2). Free tier gives ~10,000 characters/month — enough for this lesson.
-
----
-
-## Step 1: Create an ElevenLabs Account
-
-1. Go to [elevenlabs.io](https://elevenlabs.io)
-2. Click **Sign Up** (Google or email)
-3. Free tier is enough to start
-
----
-
-## Step 2: Get Your API Key
-
-1. After signing in, click your **profile icon** (bottom-left)
-2. Click **Profile + API key**
-3. Click **Create API Key**
-4. Copy the key
-
----
-
-## Step 3: Set Your API Key
-
-```bash
-# Windows (PowerShell) - saved permanently, open a new terminal afterwards
-setx ELEVEN_API_KEY "your-api-key-here"
-
-# macOS / Linux
-export ELEVEN_API_KEY=your-api-key-here
-```
-
----
-
-## Step 4: Install the Skill
-
-### The Easy Way (Recommended)
-
-Open Claude Code and paste:
-
-```
-Install the ai-voice-audio skill globally: clone https://github.com/guyaga/10d10s-day05-voice-audio into ~/.claude/skills/ai-voice-audio (my home folder, not this project), then help me set up my ElevenLabs API key and test it with one short sentence.
-```
-
-### Manual Way
-
-```bash
-git clone https://github.com/guyaga/10d10s-day05-voice-audio ~/.claude/skills/ai-voice-audio
-```
-
-The skill lives in your home folder, so it works in every project.
-
-### Already installed? Update to v4
+## Install
 
 Paste this into Claude Code:
 
 ```
-Update my ai-voice-audio skill to the latest version from https://github.com/guyaga/10d10s-day05-voice-audio (git pull in ~/.claude/skills/ai-voice-audio, or re-clone it there if it is not a git folder). Then generate one short test sentence so I can hear the difference.
+Install the ai-voice-audio skill globally: clone https://github.com/guyaga/10d10s-day05-voice-audio into ~/.claude/skills/ai-voice-audio (my home folder, not this project). Then install the ElevenLabs CLI with `npm install -g @elevenlabs/cli`, run `node ~/.claude/skills/ai-voice-audio/scripts/doctor.mjs`, and walk me through the next step it prints until it says "All set". Then make one short test sentence so I can hear it.
 ```
 
-Or manually: `git -C ~/.claude/skills/ai-voice-audio pull`
+The doctor tells you exactly what is missing. The two ways to connect:
 
----
+```bash
+# A. CLI + browser sign-in (recommended)
+npm install -g @elevenlabs/cli
+elevenlabs auth login
+#    no account yet? this creates one and a key:  npx -y @elevenlabs/cli@latest onboard init
 
-## How to Use It
-
-### Generate a Voiceover
-
-```
-Generate a voiceover saying "Welcome to our AI-powered marketing platform. 
-In this video, we'll show you how to 10x your content production." 
-Use a warm, professional male voice. Save to D:/Audio/narration.mp3
-```
-
-### Direct the Emotion with Audio Tags
-
-```
-Narrate this with the George voice. Start warm, get excited in the middle, and whisper the last line:
-"[warm] Welcome back. [excited] Today we are building something REALLY cool! [whispers] and nobody knows about it yet."
+# B. API key (elevenlabs.io → Developers → API keys)
+setx ELEVENLABS_API_KEY "your-key"        # Windows, then open a new terminal
+export ELEVENLABS_API_KEY="your-key"      # macOS / Linux (add to ~/.zshrc or ~/.bashrc)
 ```
 
-Tags go in square brackets right before the words they affect. They are performed, not read aloud. Useful ones: `[warm]` `[excited]` `[sad]` `[sarcastic]` `[whispers]` `[shouting]` `[laughs]` `[sighs]` `[slowly]`. Ellipses (...) add pauses, CAPITALS add emphasis.
+Your old `ELEVEN_API_KEY` from an earlier version keeps working.
 
-### Narrate in Hebrew
-
-```
-Read this in Hebrew with my cloned voice, calm and friendly, and save it to D:/Audio/intro-he.mp3:
-"היי, ברוכים הבאים לשיעור. היום נלמד משהו חדש."
-```
-
-### Create a Dialogue
+### Already installed? Update
 
 ```
-Make a short podcast dialogue between Roger and Sarah about why AI voices got so good.
-Roger is excited, Sarah is skeptical at first. Save to D:/Audio/dialogue.mp3
+Update my ai-voice-audio skill from https://github.com/guyaga/10d10s-day05-voice-audio (git pull in ~/.claude/skills/ai-voice-audio, or re-clone it there if it is not a git folder). Then run its doctor and make one short test sentence.
 ```
 
-### Clone Your Voice
+Or by hand: `git -C ~/.claude/skills/ai-voice-audio pull`
+
+## First things to ask
 
 ```
-Clone my voice from this recording: D:/Audio/my-voice-sample.mp3
-Then use the cloned voice to narrate: "This is my brand voice, generated by AI."
+Narrate this in Hebrew, warm and calm, and give me the word timings too: "..."
+```
+```
+Make a 20-second two-person dialogue: Dana is excited about AI voices, Avi is skeptical.
+```
+```
+Make 30 seconds of instrumental background music for a tech explainer.
+```
+```
+Score this video with music: ./my-cut.mp4
+```
+```
+A soft UI click and a swoosh transition sound.
+```
+```
+Clone my voice from ./my-voice.mp3, then read "This is my brand voice" with it.
 ```
 
-> **Tip:** Record 1-2 minutes of clear speech in a quiet room, in one speaking style. v4 copies everything in the recording, including noise and echo.
+You never pick a model or tune settings: the skill already uses the best ones. If you want to play, ask for anything (more expressive, another voice, a different model).
 
-### Generate Background Music
+## Directing the voice
 
-```
-Generate 30 seconds of calm lo-fi hip hop music for a YouTube video intro.
-Save to D:/Audio/background.mp3
-```
-
-### Create Sound Effects
+Tags go in square brackets right before the words. They are performed, not read aloud, in Hebrew too:
 
 ```
-Generate a modern app notification chime sound, 2 seconds long.
-Save to D:/Audio/notification.mp3
+[warm] Welcome back. [excited] Today we build something REALLY cool! [whispers] and nobody knows yet.
 ```
 
-### Add Narration to Video (Day 3 + Day 5)
+Useful tags: `[warm]` `[excited]` `[sad]` `[sarcastic]` `[whispers]` `[shouting]` `[laughs]` `[sighs]` `[slowly]`. Ellipses add pauses, CAPITALS add emphasis.
 
-```
-Generate a voiceover for this script, then add it to D:/Videos/product-demo.mp4:
-"Introducing the future of content creation. One tool. Infinite possibilities."
-```
+## Voice cloning tips
 
----
+1. 1-2 minutes of clear speech, one speaking style.
+2. Quiet room, no echo, same mic distance. v4 copies noise and room sound too.
+3. Speak the way you want the clone to sound.
+4. Only clone your own voice, or one you have written permission for.
 
-## Voice Cloning Tips
+## For video skills: narration + timings
 
-For the best clone quality:
-
-Eleven v4 reproduces the source recording very faithfully, flaws included. So:
-
-1. **1-2 minutes** of clear speech is the sweet spot for an instant clone
-2. **One speaking style** — don't mix shouting, whispering and reading in the same sample
-3. **Quiet room, no echo** — turn off AC, fans, TV. Background noise ends up in the clone
-4. **Same mic, same distance** — volume jumps show up in the clone too
-5. **Speak the way you want the clone to sound** — energetic sample, energetic clone
-6. **Use similarity_boost 0.8-0.9** for cloned voices
-7. **Cloned your voice before?** It works on v4 as is, no re-recording needed
-
----
-
-## Pricing Quick Guide
-
-| Plan | Price | Characters/Month | Voice Clones |
-|------|-------|-------------------|-------------|
-| Free | $0 | ~10,000 | 1 instant clone |
-| Starter | $5/mo | 30,000 | 3 instant clones |
-| Creator | $22/mo | 100,000 | 10 clones |
-
-> **10,000 characters ≈ 5-7 minutes of speech.** Enough for several narrations.
-
----
-
-## Works Great With Other Skills
-
-| Skill | How They Work Together |
-|-------|----------------------|
-| **Day 3: Video Editor** | Generate narration → add to video with ffmpeg |
-| **Day 2: Video Analyzer** | Transcribe existing video → regenerate narration in a different voice |
-| **Day 1: Image Generation** | Generate audio + visuals for a complete content package |
-
----
+Every narration can come with a `.timings.json` file (each word with its start and end time). Video skills read it to time scenes, titles and sound effects to the voice. See `references/handoff.md`.
 
 ## Troubleshooting
 
-| Problem | Solution |
-|---------|----------|
-| "API key not found" | Set `ELEVEN_API_KEY` in your terminal |
-| "Quota exceeded" | Check credits at elevenlabs.io. Free tier resets monthly |
-| Tag was read out loud | Put the tag in square brackets right before the words, e.g. `[laughs]`, and keep it short |
-| My clone sounds different than before | That's v4's higher accuracy: it copies your recording more faithfully. Re-record a cleaner 1-2 minute sample if needed |
-| Hebrew comes out garbled | Update the skill to the latest version (the prompt above). It already handles Hebrew correctly |
-| Voice sounds robotic | Ask Claude for a more lively delivery, or add audio tags like `[warm]` or `[excited]` before the words |
-| Clone doesn't sound like me | Record 1-2 minutes in one speaking style, quiet room, no echo. v4 copies the recording's flaws too |
-| Audio too fast/slow | v4 has no speed slider: use tags like `[slowly]` or `[quick pace]`, ellipses and shorter sentences |
-
----
+| Problem | Fix |
+|---|---|
+| "No ElevenLabs connection yet" | Run the doctor and follow its next step. |
+| Key refused (401) | Make a new key, set it, open a new terminal. |
+| Music fails with a plan error | The Music API needs a paid plan. |
+| Hebrew sounds off | Ask Claude to regenerate that line; tricky names can be written the way they sound. |
+| A tag was read out loud | Keep it short, in square brackets, right before the words. |
 
 ## Links
 
-- [ElevenLabs — Sign Up](https://elevenlabs.io)
-- [ElevenLabs API Docs](https://elevenlabs.io/docs/api-reference)
-- [Eleven v4 model page](https://elevenlabs.io/docs/overview/models)
-- [Prompting Eleven v4 (audio tags)](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/best-practices#prompting-eleven-v4)
-- [ElevenLabs Pricing](https://elevenlabs.io/pricing)
-- [Course Page — bestguy.ai](https://bestguy.ai/course/10-days-10-skills)
-- [HTML Skill Guide (Hebrew)](https://bestguy.ai/course/guides/day05-voice-audio.html)
+[ElevenLabs](https://elevenlabs.io) · [CLI](https://github.com/elevenlabs/cli) · [Eleven v4](https://elevenlabs.io/docs/overview/capabilities/text-to-speech) · [Music](https://elevenlabs.io/docs/overview/capabilities/music) · [Pricing](https://elevenlabs.io/pricing)
 
----
-
-<p align="center">
-  <strong>10 Days 10 Skills</strong> — Claude Code Course<br>
-  <a href="https://bestguy.ai">bestguy.ai</a> · Guy Aga © 2026
-</p>
+MIT. By Guy Aga · [bestguy.ai](https://bestguy.ai)

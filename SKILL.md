@@ -48,11 +48,11 @@ Never fall back to `eleven_v3`, `eleven_multilingual_v2` or flash models on your
 
 ```bash
 # narration (+ word timings for video): Hebrew always with --lang he
-node $SK/scripts/el.mjs tts --file script.txt --voice Sarah --lang he --timestamps -o out/narration.mp3
-node $SK/scripts/el.mjs tts --text "[warm] Welcome back!" --voice George -o out/hello.mp3
+node $SK/scripts/el.mjs tts --file script.txt --voice Sarah --lang he --timestamps -o out/narration.wav
+node $SK/scripts/el.mjs tts --text "[warm] Welcome back!" --voice George -o out/hello.mp3   # .mp3 name = MP3
 
 # dialogue: scene.txt has one "Name: text" per line
-node $SK/scripts/el.mjs dialogue --file scene.txt --voices "Dana=Sarah,Avi=George" --lang he --timestamps -o out/dialogue.mp3
+node $SK/scripts/el.mjs dialogue --file scene.txt --voices "Dana=Sarah,Avi=George" --lang he --timestamps -o out/dialogue.wav
 
 # music (instrumental, exact length) and music scored to a video
 node $SK/scripts/el.mjs music --prompt "warm lo-fi, soft keys, 85 BPM" --seconds 30 --instrumental -o out/bed.mp3
@@ -67,7 +67,22 @@ node $SK/scripts/el.mjs sfx --prompt "soft modern UI click" --seconds 1 -o out/c
 node $SK/scripts/el.mjs clone --name "My voice" --files sample.mp3 [--denoise]
 node $SK/scripts/el.mjs voices --search warm
 node $SK/scripts/el.mjs usage
+
+# native voices for a language (public Voice Library), then refine a take
+node $SK/scripts/el.mjs library --lang he --gender female
+node $SK/scripts/el.mjs polish  --file out/line.wav -o out/line_polish.wav          # free, local, subtle, -16 LUFS
+node $SK/scripts/el.mjs change  --file out/line.wav --voice <voice_id> -o out/line_vc.wav   # Voice Changer v2
+node $SK/scripts/el.mjs isolate --file rec.wav -o rec_clean.wav                     # noisy recordings, 4.6 s or longer
 ```
+
+- **Speech is saved as 48 kHz WAV** (lossless PCM) unless the output name ends in `.mp3`. Use WAV for anything that
+  goes into a video or a lip-sync model; MP3 only for sharing.
+- **Hebrew voice:** don't settle for a stock English voice. Run `library --lang he`, pick from the most used native
+  Israeli voices (they come first), and use the voice_id with `--voice`. `--stability 0.6` gives a steadier read;
+  use at most one audio tag per line, or none.
+- **Refining a take:** `polish` is subtle by design (high-pass 80 Hz, +1.5 dB at 200 Hz, -2.5 dB around 4.5 kHz,
+  de-esser, 2.2:1 compression, -16 LUFS). `change` keeps timing (cadence 0) but can soften a word, and `isolate`
+  barely changes a clean TTS take. Compare versions at the same loudness, and transcribe again after `change`.
 
 - `--voice` takes a voice id or a premade name: Roger, Sarah, Charlie, George, Laura. The user's own clones
   are listed by `voices` (category `cloned`); remember the id they choose for the rest of the session.
@@ -95,7 +110,7 @@ the `gemini-transcribe` skill) and compare with the script.
 (explainer-video, motion-studio, ai-video-editor) read:
 
 ```json
-{ "schema": "voice-timings/1", "audio": "narration.mp3", "duration": 11.31, "model": "eleven_v4",
+{ "schema": "voice-timings/1", "audio": "narration.wav", "duration": 11.31, "model": "eleven_v4",
   "language": "he", "text": "...",
   "words": [ { "text": "סוכן", "start": 1.12, "end": 1.48 } ],
   "segments": [ { "speaker": "Dana", "start": 0.0, "end": 3.2, "line": 0 } ],   // dialogue only

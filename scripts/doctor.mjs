@@ -79,4 +79,4 @@ if (next.length) {
   console.log("");
   process.exit(1);
 }
-console.log('All set. Try: node scripts/el.mjs tts --text "[warm] Hello there!" -o output/hello.mp3\n');
+console.log('All set. Try: node scripts/el.mjs tts --text "[warm] Hello there!" -o output/hello.wav\n');

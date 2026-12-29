@@ -2,17 +2,23 @@
 // ai-voice-audio: one script for ElevenLabs narration, dialogue, music, sound effects and voice cloning.
 // Uses the official ElevenLabs CLI when it is installed (first choice), otherwise the REST API with your key.
 //
-//   node el.mjs tts      --text "..." | --file script.txt  [--voice George] [--lang he] [--timestamps] -o out.mp3
-//   node el.mjs dialogue --file scene.txt --voices "Dana=Sarah,Avi=George" [--lang he] [--timestamps] -o out.mp3
+//   node el.mjs tts      --text "..." | --file script.txt  [--voice George] [--lang he] [--timestamps] -o out.wav
+//   node el.mjs dialogue --file scene.txt --voices "Dana=Sarah,Avi=George" [--lang he] [--timestamps] -o out.wav
 //   node el.mjs music    --prompt "..." [--seconds 30] [--instrumental] -o music.mp3
 //   node el.mjs video-music --video clip.mp4 [--prompt "..."] [--tags "upbeat,cinematic"] [--sfx] -o music.mp3
 //   node el.mjs sfx      --prompt "..." [--seconds 2] [--loop] -o sfx.mp3
 //   node el.mjs clone    --name "My voice" --files sample.mp3[,more.mp3] [--denoise]
 //   node el.mjs voices   [--search word]
+//   node el.mjs library  --lang he [--gender female|male] [--search word]   native voices from the public Voice Library
+//   node el.mjs polish   --file in.wav [--lufs -16] -o out.wav               free, local (ffmpeg): subtle broadcast polish
+//   node el.mjs change   --file in.wav --voice <id> -o out.wav               Voice Changer v2 (speech to speech, same timing)
+//   node el.mjs isolate  --file in.wav -o out.wav                            Audio Isolation (clean a noisy recording)
 //   node el.mjs usage
 // Common: --via auto|cli|api (default auto), --model <id>, --dry-run (print the request, spend nothing)
+// Speech comes out as 48 kHz WAV (best for video and lip-sync). Give -o name.mp3 or --format mp3_44100_128 for MP3.
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { spawnSync } from "node:child_process";
 import { findKey, findCli, cli, api, probeDuration, wordsFromAlignment, r3 } from "./lib.mjs";
 
 export const DEFAULTS = {
@@ -21,8 +27,25 @@ export const DEFAULTS = {
   sfx: "eleven_text_to_sound_v3",
   stability: 0.5,
   similarity: 0.8,
-  format: "mp3_44100_128",
+  format: "mp3_44100_128",     // music and sfx
+  speechFormat: "pcm_48000",   // tts and dialogue: lossless, wrapped as WAV
+  voiceChanger: "eleven_voice_changer_v2",
 };
+
+// Output format from --format or the file name: .mp3 -> MP3, anything else -> 48 kHz WAV (raw PCM + a WAV header).
+function speechFormat(a, out) {
+  if (a.format && a.format !== true) return a.format === "wav" ? DEFAULTS.speechFormat : a.format;
+  return /\.mp3$/i.test(out) ? DEFAULTS.format : DEFAULTS.speechFormat;
+}
+function writeAudio(out, buf, fmt) {
+  const m = /^pcm_(\d+)$/.exec(fmt);
+  if (!m) return fs.writeFileSync(out, buf);
+  const rate = Number(m[1]), h = Buffer.alloc(44);
+  h.write("RIFF", 0); h.writeUInt32LE(36 + buf.length, 4); h.write("WAVE", 8); h.write("fmt ", 12);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(buf.length, 40);
+  fs.writeFileSync(out, Buffer.concat([h, buf]));
+}
 
 // ElevenLabs premade voices (public library ids, the same for every account).
 export const PREMADE = {
@@ -105,25 +128,26 @@ async function cmdTts(a) {
   };
   if (a.lang) body.language_code = a.lang;
   if (a.seed) body.seed = Number(a.seed);
-  const out = outPath(a, "output/narration.mp3");
+  const out = outPath(a, "output/narration.wav");
+  const fmt = speechFormat(a, out);
   const ts = !!a.timestamps;
   if (dry(a, `POST /v1/text-to-speech/${vid}${ts ? "/with-timestamps" : ""}`, body)) return;
   const r = route(a);
   let alignment = null;
   if (r.via === "cli") {
-    const base = ["text-to-speech", ts ? "convert_with_timestamps" : "convert", "--voice-id", vid, "--output-format", DEFAULTS.format];
+    const base = ["text-to-speech", ts ? "convert_with_timestamps" : "convert", "--voice-id", vid, "--output-format", fmt];
     if (ts) {
       const res = JSON.parse(cli([...base, "--format", "json"], { body, key: r.key }));
-      fs.writeFileSync(out, Buffer.from(res.audio_base64, "base64"));
+      writeAudio(out, Buffer.from(res.audio_base64, "base64"), fmt);
       alignment = res.alignment;
-    } else cli([...base, "-o", out], { body, key: r.key });
+    } else { cli([...base, "-o", out], { body, key: r.key }); writeAudio(out, fs.readFileSync(out), fmt); }
   } else {
     const p = `/v1/text-to-speech/${encodeURIComponent(vid)}${ts ? "/with-timestamps" : ""}`;
-    const res = await api("POST", p, { key: r.key, json: body, query: { output_format: DEFAULTS.format } });
-    if (ts) { fs.writeFileSync(out, Buffer.from(res.json.audio_base64, "base64")); alignment = res.json.alignment; }
-    else fs.writeFileSync(out, res.buffer);
+    const res = await api("POST", p, { key: r.key, json: body, query: { output_format: fmt } });
+    if (ts) { writeAudio(out, Buffer.from(res.json.audio_base64, "base64"), fmt); alignment = res.json.alignment; }
+    else writeAudio(out, res.buffer, fmt);
   }
-  const result = { file: out, via: r.via, model: body.model_id, voice_id: vid, duration: probeDuration(out) };
+  const result = { file: out, via: r.via, model: body.model_id, voice_id: vid, format: fmt, duration: probeDuration(out) };
   if (ts) result.timings = writeTimings(out, { text, model: body.model_id, voice_id: vid, language: a.lang || null, alignment });
   report(result);
 }
@@ -180,21 +204,22 @@ async function cmdDialogue(a) {
   };
   if (a.lang) body.language_code = a.lang;
   const ts = !!a.timestamps;
-  const out = outPath(a, "output/dialogue.mp3");
+  const out = outPath(a, "output/dialogue.wav");
+  const fmt = speechFormat(a, out);
   if (dry(a, `POST /v1/text-to-dialogue${ts ? "/with-timestamps" : ""}`, { ...body, cast })) return;
   const r = route(a);
   let res = null;
   if (r.via === "cli") {
-    const base = ["text-to-dialogue", ts ? "convert_with_timestamps" : "convert", "--output-format", DEFAULTS.format];
+    const base = ["text-to-dialogue", ts ? "convert_with_timestamps" : "convert", "--output-format", fmt];
     if (ts) res = JSON.parse(cli([...base, "--format", "json"], { body, key: r.key }));
-    else cli([...base, "-o", out], { body, key: r.key });
+    else { cli([...base, "-o", out], { body, key: r.key }); writeAudio(out, fs.readFileSync(out), fmt); }
   } else {
-    const x = await api("POST", `/v1/text-to-dialogue${ts ? "/with-timestamps" : ""}`, { key: r.key, json: body, query: { output_format: DEFAULTS.format } });
-    if (ts) res = x.json; else fs.writeFileSync(out, x.buffer);
+    const x = await api("POST", `/v1/text-to-dialogue${ts ? "/with-timestamps" : ""}`, { key: r.key, json: body, query: { output_format: fmt } });
+    if (ts) res = x.json; else writeAudio(out, x.buffer, fmt);
   }
   const result = { file: out, via: r.via, model: body.model_id, cast };
   if (ts) {
-    fs.writeFileSync(out, Buffer.from(res.audio_base64, "base64"));
+    writeAudio(out, Buffer.from(res.audio_base64, "base64"), fmt);
     const segments = (res.voice_segments || []).map((s) => ({
       speaker: turns[s.dialogue_input_index]?.speaker ?? null,
       voice_id: s.voice_id,
@@ -297,7 +322,7 @@ async function cmdClone(a) {
     if (a.denoise) form.append("remove_background_noise", "true");
     res = (await api("POST", "/v1/voices/add", { key: r.key, form })).json;
   }
-  report({ voice_id: res.voice_id, name: a.name, via: r.via, next: `node el.mjs tts --voice ${res.voice_id} --text "..." -o test.mp3` });
+  report({ voice_id: res.voice_id, name: a.name, via: r.via, next: `node el.mjs tts --voice ${res.voice_id} --text "..." -o test.wav` });
 }
 
 // ---------- voices / usage ----------
@@ -313,6 +338,70 @@ async function cmdVoices(a) {
   report({ count: list.length, voices: list });
 }
 
+// Native voices for a language from the public Voice Library (needs the key; the CLI has no library search).
+async function cmdLibrary(a) {
+  const { key } = findKey();
+  if (!key) die("The Voice Library search needs ELEVENLABS_API_KEY.", "elevenlabs.io → Developers → API keys");
+  const query = { language: a.lang || "he", page_size: 30, sort: "usage_character_count_1y", gender: a.gender, search: a.search };
+  if (dry(a, "GET /v1/shared-voices", query)) return;
+  const res = (await api("GET", "/v1/shared-voices", { key, query })).json;
+  const list = (res.voices || []).map((v) => ({ voice_id: v.voice_id, name: v.name, gender: v.gender, age: v.age, used_1y: v.usage_character_count_1y, about: (v.description || "").slice(0, 90) }));
+  report({ language: query.language, count: list.length, tip: "Use a voice_id directly with --voice. The most used native voices usually sound the most natural.", voices: list });
+}
+
+// Subtle polish for a voice, local and free: high-pass 80 Hz, a little warmth at 200 Hz, a gentle cut of 3-6 kHz harshness,
+// a light de-esser, light compression, then two-pass loudness to -16 LUFS (true peak -1.5). Timing is untouched.
+const POLISH = "highpass=f=80:p=2,equalizer=f=200:t=o:w=1.2:g=1.5,equalizer=f=4500:t=o:w=1.4:g=-2.5,deesser=i=0.25:m=0.5:f=0.5,acompressor=threshold=-20dB:ratio=2.2:attack=8:release=120:makeup=1.5";
+async function cmdPolish(a) {
+  if (!a.file || !fs.existsSync(a.file)) die("Give the voice with --file in.wav");
+  const out = outPath(a, a.file.replace(/(\.[^.]+)?$/, "_polish.wav"));
+  const lufs = num(a.lufs, -16);
+  const ln = `loudnorm=I=${lufs}:TP=-1.5:LRA=7`;
+  const m = spawnSync("ffmpeg", ["-hide_banner", "-i", a.file, "-af", `${POLISH},${ln}:print_format=json`, "-f", "null", "-"], { encoding: "utf8" });
+  const j = JSON.parse(((m.stderr || "").match(/\{[^{}]*"input_i"[^{}]*\}/) || ["null"])[0]);
+  if (!j) die("ffmpeg could not read the file (is ffmpeg installed?)");
+  const second = `${ln}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true`;
+  const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", a.file, "-af", `${POLISH},${second},aresample=48000`, "-c:a", "pcm_s24le", out], { encoding: "utf8" });
+  if (r.status !== 0) die("ffmpeg failed: " + (r.stderr || "").slice(0, 300));
+  report({ file: out, lufs, chain: POLISH, duration: probeDuration(out), note: "subtle on purpose; compare with the raw take at the same loudness before choosing" });
+}
+
+// Voice Changer v2: the same performance and timing in another voice. Check the words again after it: it can soften a word.
+async function cmdChange(a) {
+  if (!a.file || !fs.existsSync(a.file) || !a.voice) die("Give --file in.wav and --voice <voice_id> (find native voices with: node el.mjs library --lang he)");
+  const { key } = findKey();
+  if (!key) die("Voice Changer needs ELEVENLABS_API_KEY.");
+  const out = outPath(a, a.file.replace(/(\.[^.]+)?$/, "_changed.wav"));
+  const fmt = speechFormat(a, out);
+  const fields = { model_id: a.model || DEFAULTS.voiceChanger, voice_changer_mode: "speech", cadence_strength: String(num(a.cadence, 0)), accent_strength: String(num(a.accent, 0)),
+    voice_settings: JSON.stringify({ stability: num(a.stability, 0.6), similarity_boost: num(a.similarity, 0.85) }) };
+  if (dry(a, `POST /v1/voice-changer/${voiceId(a.voice)}`, fields)) return;
+  const form = new FormData();
+  form.append("audio", new Blob([fs.readFileSync(a.file)]), path.basename(a.file));
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  const res = await api("POST", `/v1/voice-changer/${encodeURIComponent(voiceId(a.voice))}`, { key, form, query: { output_format: fmt } });
+  writeAudio(out, res.buffer, fmt);
+  report({ file: out, model: fields.model_id, voice_id: voiceId(a.voice), duration: probeDuration(out), next: "transcribe it again: a changed voice can soften a word" });
+}
+
+// Audio Isolation: removes background noise and room from a recording (at least 4.6 s long). The API returns MP3; we save WAV.
+async function cmdIsolate(a) {
+  if (!a.file || !fs.existsSync(a.file)) die("Give the recording with --file in.wav");
+  const { key } = findKey();
+  if (!key) die("Audio Isolation needs ELEVENLABS_API_KEY.");
+  const out = outPath(a, a.file.replace(/(\.[^.]+)?$/, "_isolated.wav"));
+  if (dry(a, "POST /v1/audio-isolation", { file: a.file })) return;
+  const form = new FormData();
+  form.append("audio", new Blob([fs.readFileSync(a.file)]), path.basename(a.file));
+  const res = await api("POST", "/v1/audio-isolation", { key, form });
+  if (/\.mp3$/i.test(out)) fs.writeFileSync(out, res.buffer);
+  else {
+    const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", "pipe:0", "-ar", "48000", "-c:a", "pcm_s16le", out], { input: res.buffer });
+    if (r.status !== 0) die("ffmpeg could not convert the isolated audio");
+  }
+  report({ file: out, duration: probeDuration(out), note: "made for noisy recordings; on clean TTS it changes little" });
+}
+
 async function cmdUsage(a) {
   const r = route(a);
   const s = r.via === "cli"
@@ -322,11 +411,11 @@ async function cmdUsage(a) {
 }
 
 // ---------- main ----------
-const CMDS = { tts: cmdTts, dialogue: cmdDialogue, music: cmdMusic, "video-music": cmdVideoMusic, sfx: cmdSfx, clone: cmdClone, voices: cmdVoices, usage: cmdUsage };
+const CMDS = { tts: cmdTts, dialogue: cmdDialogue, music: cmdMusic, "video-music": cmdVideoMusic, sfx: cmdSfx, clone: cmdClone, voices: cmdVoices, library: cmdLibrary, polish: cmdPolish, change: cmdChange, isolate: cmdIsolate, usage: cmdUsage };
 const argv = process.argv.slice(2);
 const cmd = argv[0];
 if (!CMDS[cmd]) {
-  console.log(fs.readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 14).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+  console.log(fs.readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1).filter((l, i, all) => all.slice(0, i + 1).every((x) => x.startsWith("//"))).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
   process.exit(cmd ? 2 : 0);
 }
 CMDS[cmd](parseArgs(argv.slice(1))).catch((e) => die(e.message, /401|invalid_api_key|unauthorized/i.test(e.message) ? "the key was refused: make a new one at elevenlabs.io → Developers → API keys" : /payment|subscription|paid/i.test(e.message) ? "this needs a paid ElevenLabs plan (the Music API is paid only)" : undefined));

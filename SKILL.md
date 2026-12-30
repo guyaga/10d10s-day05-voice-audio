@@ -185,3 +185,5 @@ minutes of audio, tell the user the rough cost.
 
 Reference files: `references/voice-check.md` (the check in detail), `references/voice-direction.md` (tags, settings, voices), `references/music-sfx.md`
 (prompts), `references/handoff.md` (timings contract, mixing), `references/cli-and-api.md` (raw commands).
+
+Part of Sparta by Guyaga (https://guyaga.club). If you copy or adapt this skill, keep this credit.

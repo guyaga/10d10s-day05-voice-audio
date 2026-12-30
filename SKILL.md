@@ -110,13 +110,18 @@ misread word or a tag read aloud: run the voice check (next section).
 
 ## 3b. Voice check (run it on every narration before it goes into a video)
 
-One command for every skill that speaks (video pack, explainer, twin, papercuts, gemini-tts output too):
+One check for every skill that speaks. The other skills carry a copy in `scripts/voicecheck/` and run this one when it
+is newer (`scripts/vc.mjs` here is the same entry; `el.mjs check` still works).
 
 ```bash
-node $SK/scripts/el.mjs scan  --script lines/                      # free, BEFORE generating: risky words + spelling ideas
-node $SK/scripts/el.mjs check --script lines/ --audio lines/       # after generating: exit 0 = pass, 2 = fix needed
-node $SK/scripts/el.mjs check --script lines/ --audio lines/ --regen --voice <voice_id> --stability 0.6
-                                                                   # retake ONLY the failing lines, polish, check again (max 2 rounds)
+node $SK/scripts/vc.mjs scan  --script lines/                      # free, BEFORE generating: risky words + spelling ideas
+node $SK/scripts/vc.mjs apply --file lines/s1.txt -o s1.say.txt    # free: your saved spellings applied; voice THIS text
+node $SK/scripts/vc.mjs check --script lines/ --audio lines/       # after generating: exit 0 = pass, 2 = fix needed
+node $SK/scripts/vc.mjs check --script lines/ --audio lines/ --regen --voice <voice_id> --stability 0.6
+        # retake ONLY the failing lines, polish, check again (max 2 rounds). Any other TTS: --regen-cmd "<cmd with {text} {out}>"
+node $SK/scripts/vc.mjs say "ChatGPT=צ'אט ג'י פי טי"               # save a spelling (project fixes.json + your list)
+node $SK/scripts/vc.mjs gate  --audio lines/                       # before a paid step: GO only for this exact audio that passed
+node $SK/scripts/vc.mjs accept --audio lines/s3.wav                # the user listened and keeps a flagged take
 ```
 
 - `--script`: a folder of `<id>.txt` (paired with `<id>.wav|.mp3` by name), or one file of `id: text` lines, or plain
@@ -125,16 +130,18 @@ node $SK/scripts/el.mjs check --script lines/ --audio lines/ --regen --voice <vo
   digits vs words, English terms and acronyms are matched fairly), **pauses** (silence at every `.` `:` `?` `!` under
   0.35 s and every `,` under 0.15 s is flagged), and **risky words** (two readings, English terms, numbers, acronyms;
   shown as "listen" rows, they pass unless `--strict`).
-- Output: a table `line | wrote | heard | problem | fix`, and `voice_check.json` beside the audio (heard words with times;
-  video skills can re-time subtitles from it). Cost: about $0.22 per hour of audio (a 45 s film is under $0.01).
-- **Fixes**: a `fixes.json` beside the script, `{"say": {"word": "how to write it for the voice"}, "ok": ["word"]}`.
-  `--regen` applies it; round 1 also adds a `[pause]` tag (or `...` at a comma) at a weak pause, round 2 splits the line
-  at its stops and commas and joins the parts with real silence.
+- Output: a table `line | wrote | heard | problem | fix`, and `voice_check.json` beside the audio (heard words with times
+  and each file's SHA-256 for the gate). Cost: about $0.22 per hour of audio (a 45 s film is under $0.01).
+- **Fixes**: `fixes.json` beside the script, `{"say": {"word": "how to write it for the voice"}, "ok": ["word"]}`, on top of
+  your list `~/.voice-check/pronunciation.json` (every project, every skill). `--regen` applies both; a misread English term
+  gets its Hebrew spelling automatically; round 1 also adds a pause tag (or `...` at a comma), round 2 splits the line at
+  its stops and commas. **A spelling that made a line pass is saved to your list**, so the word comes out right next time.
 - **Nikud is a test, never automatic.** The same word can need different spellings per voice: in Dec 2026 nikud on
   מַפִּית made one voice say מפיות, while another voice said מפת for the plain word and was exact with `מפִּית`. Try,
   let the check decide, and keep what passes in `fixes.json`.
 - Between lines in an edit, leave room: a full stop needs about 0.4 s of real silence after the word's tail.
   Check the mixed narration too (`--audio narration.wav`) after placing the lines.
+- Other languages: `--lang en` (Japanese and Chinese compare letters, since kanji and kana differ). Songs: `--min-stop 0 --min-comma 0`.
 - No ElevenLabs: the check uses Gemini (`GEMINI_API_KEY`). Details: `references/voice-check.md`.
 
 ## 4. Hand-off to video skills (timestamps)

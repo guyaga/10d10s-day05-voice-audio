@@ -23,7 +23,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { findKey, findCli, cli, api, probeDuration, wordsFromAlignment, r3 } from "./lib.mjs";
-import { cmdCheck, cmdScan } from "./check.mjs";
+import { cmdCheck, cmdScan, cmdGate, cmdAccept, cmdSay, cmdApply, polishFile, POLISH } from "./check.mjs";
 
 export const DEFAULTS = {
   tts: "eleven_v4",            // the newest, most natural model; the only one with good Hebrew
@@ -353,23 +353,12 @@ async function cmdLibrary(a) {
   report({ language: query.language, count: list.length, tip: "Use a voice_id directly with --voice. The most used native voices usually sound the most natural.", voices: list });
 }
 
-// Subtle polish for a voice, local and free: high-pass 80 Hz, a little warmth at 200 Hz, a gentle cut of 3-6 kHz harshness,
-// a light de-esser, light compression, then two-pass loudness to -16 LUFS (true peak -1.5). Timing is untouched.
-const POLISH = "highpass=f=80:p=2,equalizer=f=200:t=o:w=1.2:g=1.5,equalizer=f=4500:t=o:w=1.4:g=-2.5,deesser=i=0.25:m=0.5:f=0.5,acompressor=threshold=-20dB:ratio=2.2:attack=8:release=120:makeup=1.5";
+// Subtle polish for a voice, local and free (the chain lives in check.mjs, shared with the voice check and other skills).
 async function cmdPolish(a) {
   if (!a.file || !fs.existsSync(a.file)) die("Give the voice with --file in.wav");
   const out = outPath(a, a.file.replace(/(\.[^.]+)?$/, "_polish.wav"));
   const lufs = num(a.lufs, -16);
-  const ln = `loudnorm=I=${lufs}:TP=-1.5:LRA=7`;
-  // loudnorm needs about 3 s to measure: a short line is padded with silence for the measurement, then cut back
-  const dur = probeDuration(a.file) || 0, short = dur > 0 && dur < 3.5;
-  const pre = short ? `apad=whole_dur=4,${POLISH}` : POLISH, post = short ? `,atrim=0:${dur.toFixed(3)}` : "";
-  const m = spawnSync("ffmpeg", ["-hide_banner", "-i", a.file, "-af", `${pre},${ln}:print_format=json`, "-f", "null", "-"], { encoding: "utf8" });
-  const j = JSON.parse(((m.stderr || "").match(/\{[^{}]*"input_i"[^{}]*\}/) || ["null"])[0]);
-  if (!j) die("ffmpeg could not read the file (is ffmpeg installed?)");
-  const second = `${ln}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true`;
-  const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", a.file, "-af", `${pre},${second},aresample=48000${post}`, "-c:a", "pcm_s24le", out], { encoding: "utf8" });
-  if (r.status !== 0) die("ffmpeg failed: " + (r.stderr || "").slice(0, 300));
+  polishFile(a.file, out, lufs);
   report({ file: out, lufs, chain: POLISH, duration: probeDuration(out), note: "subtle on purpose; compare with the raw take at the same loudness before choosing" });
 }
 
@@ -419,7 +408,8 @@ async function cmdUsage(a) {
 
 // ---------- main ----------
 const CMDS = { tts: cmdTts, dialogue: cmdDialogue, music: cmdMusic, "video-music": cmdVideoMusic, sfx: cmdSfx, clone: cmdClone, voices: cmdVoices, library: cmdLibrary, polish: cmdPolish, change: cmdChange, isolate: cmdIsolate, usage: cmdUsage,
-  check: async (a) => process.exit(await cmdCheck(a)), scan: async (a) => process.exit(await cmdScan(a)) };
+  check: async (a) => process.exit(await cmdCheck(a)), scan: async (a) => process.exit(await cmdScan(a)),
+  gate: async (a) => process.exit(cmdGate(a)), accept: async (a) => process.exit(cmdAccept(a)), say: async (a) => process.exit(cmdSay(a)), apply: async (a) => process.exit(cmdApply(a)) };
 const argv = process.argv.slice(2);
 const cmd = argv[0];
 if (!CMDS[cmd]) {

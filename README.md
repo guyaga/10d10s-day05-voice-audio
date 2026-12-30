@@ -11,7 +11,7 @@ A Claude Code skill that makes **voiceovers, narration, dialogue, music and soun
 - **Dialogue**: several voices in one file. **Voice cloning**: your own voice from a 1-2 minute recording.
 - **Music** with Music v2.5: instrumental beds at an exact length, or a score made from your video.
 - **Sound effects**: clicks, swooshes, room tone, from a sentence.
-- **Voice check**: listens back to a narration (Scribe v3), compares it with the script and flags wrong or misread words, weak pauses and risky Hebrew words, then retakes only the failing lines. Every skill that speaks can call it.
+- **Voice check**: listens back to a narration (Scribe v3), compares it with the script and flags wrong or misread words, weak pauses and risky Hebrew words, then retakes only the failing lines and saves the spelling that fixed a word to your pronunciation list, so it comes out right next time. Every Sparta skill that speaks runs this same check (and its gate) before any paid step: avatar, lip-sync, video render.
 
 Part of the video pack: it works on its own and hands audio plus timings to the video skills (explainer-video, motion-studio, ai-video-editor).
 

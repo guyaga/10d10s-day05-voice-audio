@@ -1,6 +1,12 @@
 # Voice check, in detail
 
-`scripts/check.mjs`, called as `node scripts/el.mjs check|scan ...`. Node 18+ and ffmpeg. No npm installs.
+`scripts/check.mjs`, called as `node scripts/vc.mjs <command> ...` (or `node scripts/el.mjs check|scan ...`). Node 18+ and
+ffmpeg. No npm installs. Every skill that speaks carries a copy in `scripts/voicecheck/` (`check.mjs`, `lib.mjs`, `vc.mjs`);
+its `vc.mjs` runs this skill's copy instead when it is installed and newer (`VERSION` in `check.mjs`). Bump `VERSION` on
+every change and copy the three files to the other skills.
+
+Commands: `scan`, `apply` (the text with your spellings), `check`, `say` (save spellings), `gate` (before a paid step),
+`accept` (the user listened), `polish` (the default free polish), `selftest`.
 
 ## The loop for a narrated video
 
@@ -24,10 +30,26 @@
 | `--only s2,s5` | check only these lines (the others keep their last result in the report) |
 | `--min-stop 0.35` `--min-comma 0.15` | pause limits in seconds |
 | `--strict` | "listen" rows fail too |
-| `--regen --voice <id>` | retake failing lines; also `--stability`, `--model`, `--no-polish` |
+| `--regen --voice <id>` | retake failing lines with ElevenLabs; also `--stability`, `--model`, `--no-polish` |
+| `--regen --regen-cmd "..."` | retake with any TTS: `{text}` = UTF-8 file with the line, `{out}` = audio to write; also `{id}` `{voice}` `{lang}`. Without `{out}` the command rewrites the line's own file (no polish, no split) |
+| `--pause-tag "..."` | what round 1 adds at a weak full stop (default `[pause]` for ElevenLabs, `...` with `--regen-cmd`) |
 | `--engine gemini` | force the Gemini transcriber |
 | `--report file.json` | where to write the report (default `voice_check.json` next to the audio) |
 | `--selftest` | offline test of the matcher (free) |
+
+## Your pronunciation list
+
+`~/.voice-check/pronunciation.json` (or `$VOICE_CHECK_HOME`), the same `{"say": {}, "ok": []}` shape as `fixes.json`.
+Read by every skill; `~/.twin-studio/pronunciation.json` is read too. The project's `fixes.json` wins over it. It fills
+itself: a spelling used in a retake that then passed is saved there. `vc.mjs say "word=spelling"` adds one by hand
+(`--here` keeps it in the project only). `vc.mjs apply` gives the text with the list applied: voice that, and keep the
+original as the script the check compares with.
+
+## The gate
+
+`vc.mjs gate --audio <file or folder>` exits 0 only when `voice_check.json` says the exact file (SHA-256) passed or was
+accepted. Skills run it before every paid step (avatar, lip-sync, video render) and stop on exit 2. `accept` records a
+take the user listened to and keeps.
 
 ## How words are matched
 

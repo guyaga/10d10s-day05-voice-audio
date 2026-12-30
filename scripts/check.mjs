@@ -1,10 +1,16 @@
 // Voice check: listen back to narration and compare it with the script, before it goes into a video.
-// Shared by every skill that speaks (video pack, explainer, twin, papercuts, gemini-tts). Node 18+, ffmpeg.
+// Shared by every skill that speaks (video pack, explainer, twin, papercuts, gemini-tts, cartesia, happy-wan, lip-sync...).
+// Node 18+, ffmpeg. Other skills carry a copy in scripts/voicecheck/ and run this file from the installed voice skill when it is newer.
 //
-//   node el.mjs scan  --script lines.txt|dir/                  free, offline: risky words + suggested spellings BEFORE you generate
-//   node el.mjs check --script lines.txt|dir/ --audio dir/|file [--lang he] [--fixes fixes.json]
-//                     [--regen --voice <id> [--stability 0.6] [--no-polish]]   retake only the failing lines (max 2 rounds)
-//   node el.mjs check --selftest                                offline test of the word matcher (free)
+//   vc.mjs scan    --script lines.txt|dir/                    free, offline: risky words + suggested spellings BEFORE you generate
+//   vc.mjs apply   --text "..." | --file in.txt [-o out.txt]  free: the text with the saved pronunciations applied (feed THIS to the TTS)
+//   vc.mjs check   --script lines.txt|dir/ --audio dir/|file [--lang he] [--fixes fixes.json]
+//                  [--regen --voice <id> | --regen --regen-cmd "<tts command with {text} {out}>"]   retake only the failing lines
+//   vc.mjs say     "ChatGPT=צ'אט ג'י פי טי" [...] [--script dir/] [--here]   save a spelling for the voice (project + your list)
+//   vc.mjs gate    --audio dir/|file                          exit 0 only if this exact audio passed (or was accepted): run before paid steps
+//   vc.mjs accept  --audio dir/|file                          the user listened and accepts the audio as it is
+//   vc.mjs polish  --file in.wav -o out.wav                   free, local: the default subtle EQ / de-ess / -16 LUFS polish
+//   vc.mjs selftest                                           offline test of the word matcher (free)
 //
 // Three checks per line:
 //   1. words  - Scribe v3 (ElevenLabs CLI or API; Gemini when there is no ElevenLabs) hears the audio; the words are matched
@@ -14,12 +20,16 @@
 //   3. risky  - words with two readings, English terms, numbers, acronyms: listed with a suggested spelling. A transcript can
 //               "correct" a wrong reading, so these are "listen" rows (they pass unless --strict).
 // Output: a table (line, wrote, heard, problem, fix), voice_check.json next to the audio, exit 0 = pass, 2 = fix needed.
+// Pronunciations: fixes.json next to the script (this project) + ~/.voice-check/pronunciation.json (every project, every skill).
 import * as fs from "node:fs";
 import * as path from "node:path";
+import * as os from "node:os";
+import * as crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { findKey, findCli, cli, api, envKey, probeDuration } from "./lib.mjs";
 
+export const VERSION = "2026.12.30";   // bump on every change: copies in other skills defer to a newer installed voice skill
 export const LIMITS = { stop: 0.35, comma: 0.15 };
 const SCRIBE_PER_HOUR = 0.22;     // ElevenLabs Scribe v3 list price, Dec 2026 (about)
 const MAX_ROUNDS = 2;
@@ -296,6 +306,16 @@ export function compare(id, text, heard, lex) {
   }
   return { rows: rows.sort((a, b) => a.t - b.t), map, sw, hw };
 }
+function cjkCompare(id, text, heard) {
+  const A = [...norm(clean(text))], B = [...heard.map((w) => norm(w.text)).join("")];
+  const L = Array.from({ length: A.length + 1 }, () => new Int32Array(B.length + 1));
+  for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const ratio = A.length + B.length ? (2 * L[0][0]) / (A.length + B.length) : 1;
+  const row = { line: id, wrote: clean(text), heard: heard.map((w) => w.text).join(""), t: 0 };
+  const rows = ratio >= 0.85 ? (ratio < 1 ? [{ ...row, kind: "listen", problem: `${Math.round(ratio * 100)}% the same (kanji / kana can differ)`, fix: "listen to the line" }] : [])
+    : [{ ...row, kind: "mismatch", problem: `only ${Math.round(ratio * 100)}% the same`, fix: "retake the line; if it repeats, write the word in kana" }];
+  return { rows, map: {}, sw: [], hw: [] };
+}
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
 
 // ---------------------------------------------------------------- pauses
@@ -393,7 +413,7 @@ function engineFor(a) {
 export function readScript(p) {
   if (!p || !fs.existsSync(p)) die("Give the script with --script lines.txt (or a folder of <id>.txt)");
   if (fs.statSync(p).isDirectory())
-    return fs.readdirSync(p).filter((f) => /\.txt$/i.test(f)).sort(natural).map((f) => ({ id: f.replace(/\.txt$/i, ""), text: fs.readFileSync(path.join(p, f), "utf8").replace(/^\uFEFF/, "").trim(), file: path.join(p, f) })).filter((l) => l.text);
+    return fs.readdirSync(p).filter((f) => /\.txt$/i.test(f) && !/\.(wav|mp3|m4a|flac|ogg)\.|\.say\.txt$|\.original\.txt$/i.test(f)).sort(natural).map((f) => ({ id: f.replace(/\.txt$/i, ""), text: fs.readFileSync(path.join(p, f), "utf8").replace(/^\uFEFF/, "").trim(), file: path.join(p, f) })).filter((l) => l.text);
   const lines = fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
   return lines.map((l, i) => {
     const m = l.match(/^([A-Za-z0-9_.-]{1,24})\s*[:|]\s*(.+)$/);
@@ -423,11 +443,41 @@ function pairAudio(lines, p) {
     return { ...l, audio: byStem[l.id] };
   });
 }
+// Your pronunciation list: every project and every skill that speaks reads it (twin-reel-studio's list is read too).
+export const USER_LIST = path.join(process.env.VOICE_CHECK_HOME || path.join(os.homedir(), ".voice-check"), "pronunciation.json");
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return {}; } };
+const projectFixes = (a, scriptPath) => a.fixes || path.join(scriptPath && fs.existsSync(scriptPath) && fs.statSync(scriptPath).isDirectory() ? scriptPath : path.dirname(scriptPath || "x"), "fixes.json");
 function readFixes(a, scriptPath) {
-  const f = a.fixes || [path.join(fs.existsSync(scriptPath) && fs.statSync(scriptPath).isDirectory() ? scriptPath : path.dirname(scriptPath), "fixes.json")].find((x) => fs.existsSync(x));
-  if (!f || !fs.existsSync(f)) return { fixes: {}, file: null };
-  return { fixes: JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")), file: f };
+  const f = projectFixes(a, scriptPath);
+  const lists = [path.join(os.homedir(), ".twin-studio", "pronunciation.json"), USER_LIST, f].filter((x) => fs.existsSync(x));
+  const fixes = { say: {}, ok: [] };
+  for (const x of lists) { const d = readJson(x); Object.assign(fixes.say, d.say || {}); fixes.ok.push(...(d.ok || [])); }   // the project wins
+  return { fixes, file: fs.existsSync(f) ? f : null, lists };
 }
+// Save spellings for the voice: to the project's fixes.json and (unless --here) to your list for next time.
+export function saveFixes(rules, a = {}, scriptPath = a.script) {
+  const files = [projectFixes(a, scriptPath), ...(a.here ? [] : [USER_LIST])];
+  for (const f of files) {
+    const d = fs.existsSync(f) ? readJson(f) : {};
+    d.say = { ...(d.say || {}), ...rules };
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, JSON.stringify(d, null, 1));
+  }
+  return files;
+}
+// The text with the saved spellings applied: feed this to the TTS, keep the original as the script the check compares with.
+export function respell(text, say) {
+  const rules = Object.entries(say || {}).filter(([, v]) => !String(v).trim().startsWith("/"));
+  return String(text).split(/(\s+)/).map((t) => {
+    for (const [k, v] of rules) {
+      if (norm(t) === norm(k)) return t.replace(/[^\s.,:;!?"'()]+/, v);
+      const [pre, n] = stripPrefix(t);   // ב-ChatGPT, וה-API
+      if (pre && n === norm(k)) return t.replace(/[A-Za-z0-9][^\s.,:;!?"'()]*/, v);
+    }
+    return t;
+  }).join("");
+}
+const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
 
 // ---------------------------------------------------------------- output
 const cell = (s) => String(s ?? "").replace(/\|/g, "/").replace(/\s+/g, " ");
@@ -476,11 +526,13 @@ export async function cmdCheck(a) {
   await Promise.all(todo.map(async (l) => {
     const { data, engine } = eng === "scribe" ? await scribe(l.audio, lang) : await geminiWords(l.audio, lang);
     const heard = (data.words || []).filter((w) => (w.type || "word") === "word");
-    const cmp = compare(l.id, l.text, heard, lex);
-    const rows = [...cmp.rows, ...pauseRows(l.id, cmp, silences(l.audio), limits)];
+    // Japanese and Chinese have no spaces and two ways to write a word (kanji / kana): compare the letters, not words
+    const cjk = /^(ja|zh)/.test(lang);
+    const cmp = cjk ? cjkCompare(l.id, l.text, heard) : compare(l.id, l.text, heard, lex);
+    const rows = [...cmp.rows, ...(cjk ? [] : pauseRows(l.id, cmp, silences(l.audio), limits))];
     const bad = rows.filter((r) => r.kind !== "listen" || a.strict);
     results[l.id] = { id: l.id, text: l.text, audio: l.audio, engine, status: bad.length ? "fail" : "pass", heard: heard.map((w) => w.text).join(" "),
-      words: heard.map((w) => [w.text, +Number(w.start).toFixed(3), +Number(w.end).toFixed(3)]), rows, duration: probeDuration(l.audio) };
+      words: heard.map((w) => [w.text, +Number(w.start).toFixed(3), +Number(w.end).toFixed(3)]), rows, duration: probeDuration(l.audio), sha256: sha(l.audio) };
   }));
   const ordered = lines.map((l) => results[l.id]).filter(Boolean);
   const rows = ordered.flatMap((r) => r.rows);
@@ -488,6 +540,11 @@ export async function cmdCheck(a) {
   const report = { schema: "voice-check/1", checked_at: new Date().toISOString(), lang, limits, round: a._round || 0, status: failing.length ? "fail" : "pass", failing,
     cost_usd: +cost.toFixed(5), spent_usd: +((prev.spent_usd || 0) + cost).toFixed(5), lines: results };
   fs.writeFileSync(reportFile, JSON.stringify(report, null, 1));
+  // spellings that made a failing line pass go to your list, so the same word comes out right next time
+  const learned = {};
+  const known = readJson(USER_LIST).say || {};
+  for (const [id, rules] of Object.entries(a._used || {})) if (results[id]?.status === "pass") for (const [k, v] of Object.entries(rules)) if (known[k] !== v) learned[k] = v;
+  if (Object.keys(learned).length) console.log(`Saved for next time: ${Object.entries(learned).map(([k, v]) => `${k} = ${v}`).join(", ")} -> ${saveFixes(learned, a).join(", ")}`);
   for (const r of ordered) console.log(`  ${r.status === "pass" ? "PASS" : "FAIL"}  ${r.id}: ${r.heard}`);
   console.log("\n" + table(rows) + "\n");
   console.log(failing.length ? `FIX NEEDED: ${failing.join(", ")}. Regenerate only those lines (--regen does it, max ${MAX_ROUNDS} rounds), then check again.` : "PASS. Rows marked (listen) are risky words a transcript can't prove: give them one listen.");
@@ -496,28 +553,67 @@ export async function cmdCheck(a) {
   return failing.length ? 2 : 0;
 }
 
-// Retake only the failing lines: fixes-file spellings, a pause tag (round 1) or a split with real silence (round 2), polish, check again.
+// Retake only the failing lines: saved spellings, an automatic Hebrew spelling for a misread English term (Hebrew only),
+// a pause tag (round 1) or a split with real silence (round 2), polish, check again.
+// Any TTS works: ElevenLabs with --voice, or any command with --regen-cmd "... {text} ... {out}" ({text} = a UTF-8 file with
+// the line, {out} = the audio file to write, also {id} {voice} {lang}). Example for gemini-tts:
+//   --regen-cmd "python -X utf8 ~/.claude/skills/gemini-tts/scripts/tts.py --text-file {text} --voice Kore -o {out}"
 async function regen(a, lines, report, reportFile, rows) {
   const round = (a._round || 0) + 1;   // up to 2 rounds per --regen run
-  if (round > MAX_ROUNDS) { console.log(`Still failing after ${MAX_ROUNDS} rounds: ask the user (respell, another voice, or accept as it is).`); return 2; }
-  if (!a.voice) die("--regen needs the voice: --voice <voice_id>");
+  if (round > MAX_ROUNDS) { console.log(`Still failing after ${MAX_ROUNDS} rounds: ask the user (respell with: vc.mjs say "word=spelling", another voice, or accept as it is).`); return 2; }
   const el = path.join(path.dirname(fileURLToPath(import.meta.url)), "el.mjs");
+  const cmd = a["regen-cmd"] && a["regen-cmd"] !== true ? String(a["regen-cmd"]) : null;
+  if (!cmd && !a.voice) die("--regen needs a voice: --voice <ElevenLabs voice_id>, or any TTS: --regen-cmd \"<command with {text} and {out}>\"");
+  if (!cmd && !fs.existsSync(el)) die("--voice needs the ai-voice-audio skill (ElevenLabs).", "use --regen-cmd with this skill's own TTS command instead");
   const { fixes } = readFixes(a, a.script);
-  const say = Object.entries(fixes.say || {}).filter(([, v]) => !v.trim().startsWith("/"));
+  const used = { ...(a._used || {}) };
   for (const l of lines) {
     const dir = path.dirname(l.audio), base = path.join(dir, l.id);
-    const respell = (text) => { let w = text.split(/(\s+)/); for (const [k, v] of say) w = w.map((t) => (norm(t) === norm(k) ? t.replace(/[^\s.,:;!?"']+/, v) : t)); return w.join(""); };
+    // a misread English term or acronym gets its Hebrew spelling automatically (saved to your list if the line then passes)
+    const say = { ...(fixes.say || {}) }, mine = {};
+    if ((a.lang || "he") === "he")
+      for (const r of rows.filter((r) => r.line === l.id && (r.kind === "mismatch" || r.kind === "missing")))
+        for (const w of r.wrote.split(/\s+/)) {
+          const [, n] = stripPrefix(w), raw = w.replace(/[^A-Za-z]/g, "");
+          if (!raw || HEB.test(n) || has(say, raw) || Object.keys(say).some((k) => norm(k) === n)) continue;
+          const v = TERMS[n] || (raw === raw.toUpperCase() && raw.length <= 6 ? [...n].map((c) => LETTERS[c]).join(" ") : null);
+          if (v) say[raw] = v;
+        }
+    for (const [k, v] of Object.entries(say)) if (tokens(l.text).some((t) => norm(t) === norm(k) || stripPrefix(t)[1] === norm(k))) mine[k] = v;
+    if (Object.keys(mine).length) used[l.id] = { ...(used[l.id] || {}), ...mine };
     const pauses = rows.filter((r) => r.line === l.id && r.kind === "pause");
+    const q = (x) => `"${String(x).replace(/"/g, '\\"')}"`;
     const tts = (text, out) => {
       const tf = out.replace(/\.wav$/, ".txt.tmp");
       fs.writeFileSync(tf, text);
-      const args = [el, "tts", "--file", tf, "--voice", a.voice, "--lang", a.lang || "he", "--stability", String(a.stability || 0.6), "-o", out];
-      if (a.model) args.push("--model", a.model);
-      const r = spawnSync(process.execPath, args, { encoding: "utf8" });
+      let r;
+      if (cmd) {
+        const line = cmd.replace(/\{text\}/g, q(tf)).replace(/\{out\}/g, q(out)).replace(/\{id\}/g, l.id).replace(/\{voice\}/g, a.voice || "").replace(/\{lang\}/g, a.lang || "he");
+        r = spawnSync(line, { shell: true, encoding: "utf8", env: { ...process.env, PYTHONUTF8: "1" } });
+      } else {
+        const args = [el, "tts", "--file", tf, "--voice", a.voice, "--lang", a.lang || "he", "--stability", String(a.stability || 0.6), "-o", out];
+        if (a.model) args.push("--model", a.model);
+        r = spawnSync(process.execPath, args, { encoding: "utf8" });
+      }
       fs.rmSync(tf, { force: true });
-      if (r.status !== 0) die(`tts failed for ${l.id}: ${(r.stderr || "").slice(0, 300)}`);
+      if (r.status !== 0 || !fs.existsSync(out)) die(`tts failed for ${l.id}: ${((r.stderr || "") + (r.stdout || "")).slice(-400)}`);
     };
+    const respellLine = (text) => respell(text, say);
+    const stopTag = a["pause-tag"] && a["pause-tag"] !== true ? a["pause-tag"] : cmd ? "..." : "[pause]";   // [pause] is an Eleven v4 tag; other engines get "..."
     const raw = `${base}_raw.wav`;
+    if (cmd && !cmd.includes("{out}")) {
+      // the skill's own command rewrites the line's audio in place (it reads its own script): a plain retake
+      const tf = `${base}.txt.tmp`;
+      // one narration file from a plain script: hand over the whole script, paragraphs and all
+      const whole = !fs.statSync(a.audio).isDirectory() && fs.existsSync(a.script) && !fs.statSync(a.script).isDirectory() && readScript(a.script).every((x) => x.plain);
+      fs.writeFileSync(tf, respellLine(whole ? fs.readFileSync(a.script, "utf8").replace(/^\uFEFF/, "") : l.text));
+      const line = cmd.replace(/\{text\}/g, q(tf)).replace(/\{id\}/g, l.id).replace(/\{voice\}/g, a.voice || "").replace(/\{lang\}/g, a.lang || "he");
+      const r = spawnSync(line, { shell: true, encoding: "utf8", env: { ...process.env, PYTHONUTF8: "1" } });
+      fs.rmSync(tf, { force: true });
+      if (r.status !== 0) die(`retake failed for ${l.id}: ${((r.stderr || "") + (r.stdout || "")).slice(-400)}`);
+      console.log(`  retake ${l.id} (round ${round}, by the skill's own command)`);
+      continue;
+    }
     if (pauses.length && round >= 2) {
       // round 2: split at every stop and comma inside the line, voice the parts, join them with real silence
       const sw = tokens(l.text), markOf = (t) => (/(\.\.\.|…|[.:?!])["'״]?$/.test(t) ? "stop" : /[,،]$/.test(t) ? "comma" : null);
@@ -529,7 +625,7 @@ async function regen(a, lines, report, reportFile, rows) {
       const inputs = [], filters = [];
       parts.forEach(([txt, mark], k) => {
         const pf = `${base}_part${k}_raw.wav`;
-        tts(respell(`${lead} ${txt}`.trim()), pf);
+        tts(respellLine(`${lead} ${txt}`.trim()), pf);
         inputs.push("-i", pf);
         filters.push(`[${k}:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse${mark ? `,apad=pad_dur=${mark === "stop" ? 0.45 : 0.25}` : ""}[p${k}]`);
       });
@@ -543,21 +639,113 @@ async function regen(a, lines, report, reportFile, rows) {
       if (pauses.length) {
         const sw = tokens(text);
         let pos = 0, out = "";
-        sw.forEach((t, i) => { const at = text.indexOf(t, pos); out += text.slice(pos, at + t.length); pos = at + t.length; if (pauses.some((p) => p.at === i)) out += pauses.find((p) => p.at === i).mark === "stop" ? " [pause]" : " ..."; });
+        sw.forEach((t, i) => { const at = text.indexOf(t, pos); out += text.slice(pos, at + t.length); pos = at + t.length; if (pauses.some((p) => p.at === i)) out += pauses.find((p) => p.at === i).mark === "stop" ? ` ${stopTag}` : " ..."; });
         text = out + text.slice(pos);
       }
-      tts(respell(text), raw);
+      tts(respellLine(text), raw);
     }
-    if (a.polish !== "no" && !a["no-polish"]) {
-      const r = spawnSync(process.execPath, [el, "polish", "--file", raw, "-o", `${base}.wav`], { encoding: "utf8" });
-      if (r.status !== 0) die(`polish failed for ${l.id}`);
-    } else fs.copyFileSync(raw, `${base}.wav`);
+    if (a.polish !== "no" && !a["no-polish"]) polishFile(raw, `${base}.wav`);
+    else spawnSync("ffmpeg", ["-v", "error", "-y", "-i", raw, `${base}.wav`]);
     console.log(`  retake ${l.id} (round ${round})${pauses.length ? (round >= 2 ? ": split at its stops and commas" : ": pause tag added") : ""}`);
   }
   const rep = JSON.parse(fs.readFileSync(reportFile, "utf8"));
   rep.round = round;
   fs.writeFileSync(reportFile, JSON.stringify(rep, null, 1));
-  return cmdCheck({ ...a, _round: round, only: lines.map((l) => l.id).join(",") });
+  // one narration file: the retake is a new file next to it, so check that one
+  const single = !fs.statSync(a.audio).isDirectory() && !(cmd && !cmd.includes("{out}"));
+  return cmdCheck({ ...a, _round: round, _used: used, only: lines.map((l) => l.id).join(","), ...(single ? { audio: path.join(path.dirname(lines[0].audio), `${lines[0].id}.wav`) } : {}) });
+}
+
+// ---------------------------------------------------------------- polish (free, local)
+// The default polish (picked in a blind test, Dec 2026): high-pass 80 Hz, a little warmth at 200 Hz, a gentle cut of 3-6 kHz
+// harshness, a light de-esser, light compression, then two-pass loudness to -16 LUFS (true peak -1.5). Timing is untouched.
+export const POLISH = "highpass=f=80:p=2,equalizer=f=200:t=o:w=1.2:g=1.5,equalizer=f=4500:t=o:w=1.4:g=-2.5,deesser=i=0.25:m=0.5:f=0.5,acompressor=threshold=-20dB:ratio=2.2:attack=8:release=120:makeup=1.5";
+export function polishFile(input, out, lufs = -16) {
+  const ln = `loudnorm=I=${lufs}:TP=-1.5:LRA=7`;
+  // loudnorm needs about 3 s to measure: a short line is padded with silence for the measurement, then cut back
+  const dur = probeDuration(input) || 0, short = dur > 0 && dur < 3.5;
+  const pre = short ? `apad=whole_dur=4,${POLISH}` : POLISH, post = short ? `,atrim=0:${dur.toFixed(3)}` : "";
+  const m = spawnSync("ffmpeg", ["-hide_banner", "-i", input, "-af", `${pre},${ln}:print_format=json`, "-f", "null", "-"], { encoding: "utf8", windowsHide: true });
+  const j = JSON.parse(((m.stderr || "").match(/\{[^{}]*"input_i"[^{}]*\}/) || ["null"])[0]);
+  if (!j) die("ffmpeg could not read the file (is ffmpeg installed?)");
+  const second = `${ln}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true`;
+  const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", input, "-af", `${pre},${second},aresample=48000${post}`, "-c:a", "pcm_s24le", out], { encoding: "utf8", windowsHide: true });
+  if (r.status !== 0) die("ffmpeg failed: " + (r.stderr || "").slice(0, 300));
+  return out;
+}
+
+// ---------------------------------------------------------------- gate, accept, say, apply
+// Which report covers this audio: voice_check.json next to it (or --report)
+function reportFor(a) {
+  if (!a.audio || !fs.existsSync(a.audio)) die("Give the audio with --audio <folder or file>");
+  const f = path.resolve(a.report || path.join(fs.statSync(a.audio).isDirectory() ? a.audio : path.dirname(a.audio), "voice_check.json"));
+  return { f, rep: fs.existsSync(f) ? readJson(f) : null };
+}
+function covered(a, rep) {
+  const lines = Object.values(rep.lines || {});
+  if (fs.statSync(a.audio).isDirectory()) return lines;
+  const want = path.resolve(a.audio);
+  return lines.filter((l) => path.resolve(l.audio || "") === want);
+}
+// Run before any paid step (avatar, lip-sync, video render, final mix): exit 0 only for audio that passed or was accepted,
+// byte for byte (a retake or an edit after the check needs a new check).
+export function cmdGate(a) {
+  const { f, rep } = reportFor(a);
+  const no = (why) => { console.log(`STOP: ${why}\n  -> run the voice check first: vc.mjs check --script <script> --audio ${a.audio}`); return 2; };
+  if (!rep) return no("this audio was never checked (no voice_check.json next to it).");
+  const lines = covered(a, rep);
+  if (!lines.length) return no("the report does not cover this file.");
+  for (const l of lines) {
+    if (!fs.existsSync(l.audio)) return no(`${l.audio} is gone.`);
+    if (l.sha256 && l.sha256 !== sha(l.audio)) return no(`${path.basename(l.audio)} changed after the check.`);
+    if (!["pass", "accepted"].includes(l.status)) return no(`line ${l.id} did not pass (${(l.rows || []).filter((r) => r.kind !== "listen").map((r) => `${r.wrote} -> ${r.heard}`).join("; ")}).`);
+  }
+  console.log(`GO: ${lines.length} line(s) checked (${lines.map((l) => l.status).join(", ")}). Report: ${f}`);
+  return 0;
+}
+export function cmdAccept(a) {
+  const { f, rep } = reportFor(a);
+  if (!rep) die("Check the audio first; accept is for audio the user listened to after a check.");
+  const lines = covered(a, rep);
+  for (const l of lines) { const now = sha(l.audio); l.status = l.status === "pass" && l.sha256 === now ? "pass" : "accepted"; l.sha256 = now; l.accepted_at = new Date().toISOString(); }
+  rep.status = Object.values(rep.lines).every((l) => ["pass", "accepted"].includes(l.status)) ? "accepted" : rep.status;
+  fs.writeFileSync(f, JSON.stringify(rep, null, 1));
+  console.log(`Accepted by ear: ${lines.map((l) => l.id).join(", ")}. The gate will let this exact audio through.`);
+  return 0;
+}
+export function cmdSay(a) {
+  const rules = {};
+  for (const r of a._) { const m = String(r).match(/^(.+?)=(.+)$/); if (!m) die(`Write each spelling as word=how-to-say-it (got "${r}")`); rules[m[1].trim()] = m[2].trim(); }
+  if (!Object.keys(rules).length) { const { fixes, lists } = readFixes(a, a.script); console.log(JSON.stringify(fixes, null, 1)); console.log(`From: ${lists.join(", ") || "(none yet)"}`); return 0; }
+  console.log(`Saved ${Object.keys(rules).length} spelling(s) to ${saveFixes(rules, a).join(" and ")}. Retake the lines with them: check ... --regen`);
+  return 0;
+}
+export function cmdApply(a) {
+  const { fixes } = readFixes(a, a.script || a.file);
+  const text = a.text && a.text !== true ? String(a.text) : a.file ? fs.readFileSync(a.file, "utf8").replace(/^\uFEFF/, "") : die("Give --text \"...\" or --file in.txt");
+  const out = respell(text, fixes.say);
+  if (a.out) fs.writeFileSync(a.out, out); else process.stdout.write(out + "\n");
+  return 0;
+}
+
+// ---------------------------------------------------------------- command line
+function parseArgs(argv) {
+  const a = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const t = argv[i];
+    if (t === "-o") { a.out = argv[++i]; continue; }
+    if (t.startsWith("--")) { const nxt = argv[i + 1]; if (nxt === undefined || nxt.startsWith("--") || nxt === "-o") a[t.slice(2)] = true; else { a[t.slice(2)] = nxt; i++; } }
+    else a._.push(t);
+  }
+  return a;
+}
+export async function main(argv) {
+  const [cmd, ...rest] = argv, a = parseArgs(rest);
+  const C = { scan: cmdScan, check: cmdCheck, gate: cmdGate, accept: cmdAccept, say: cmdSay, apply: cmdApply, selftest: () => selftest(),
+    polish: (x) => { if (!x.file) die("Give --file in.wav -o out.wav"); console.log(polishFile(x.file, x.out || x.file.replace(/(\.[^.]+)?$/, "_polish.wav"), Number(x.lufs || -16))); return 0; },
+    version: () => { console.log(VERSION); return 0; } };
+  if (!C[cmd]) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(0, 15).map((l) => l.replace(/^\/\/ ?/, "")).join("\n")); return cmd ? 1 : 0; }
+  return C[cmd](a);
 }
 
 // ---------------------------------------------------------------- selftest (offline, free)

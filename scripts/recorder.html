@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voice recorder</title>
+<style>
+:root{--bg:#0d0d0f;--card:#17171b;--line:#2c2c33;--ink:#f3f1ec;--mute:#9a978f;--red:#e63b2e;--yel:#f5c518;--ok:#3fbf6f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:28px;margin:0}.sub{color:var(--mute);margin:4px 0 18px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.lang button{background:none;border:1px solid var(--line);color:var(--ink);padding:5px 12px;border-radius:6px;cursor:pointer}.lang button.on{border-color:var(--yel);color:var(--yel)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
+.card h2{font-size:17px;margin:0 0 10px;display:flex;gap:10px;align-items:center}
+.n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--red);font-size:14px;font-weight:700}
+ul.tips{margin:0;padding-inline-start:20px}ul.tips li{margin:3px 0}
+select,button.b{font:inherit;border-radius:8px;border:1px solid var(--line);background:#101013;color:var(--ink);padding:8px 14px}
+button.b{cursor:pointer}button.b.primary{background:var(--red);border-color:var(--red);font-weight:700}button.b:disabled{opacity:.4;cursor:default}
+.meter{height:14px;background:#0a0a0c;border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:12px 0 6px;position:relative}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ok) 0 70%,var(--yel) 70% 88%,var(--red) 88%)}
+.zone{position:absolute;top:0;bottom:0;border-inline:2px dashed #ffffff40;inset-inline-start:45%;width:30%}
+.msg{font-size:14px;color:var(--mute);min-height:22px}.good{color:var(--ok)}.warn{color:var(--yel)}.bad{color:#ff7a70}
+.prompter{font-size:26px;line-height:1.65;background:#0a0a0c;border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin:10px 0;min-height:150px}
+.prompter.rec{border-color:var(--red);box-shadow:0 0 0 2px #e63b2e40}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.count{font-size:64px;font-weight:800;text-align:center;color:var(--yel);height:0;overflow:visible;position:relative;top:-120px;pointer-events:none}
+.takes{display:grid;gap:8px;margin-top:10px}
+.take{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#101013;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px}
+.take audio{height:34px;max-width:260px}
+.dots{display:flex;gap:6px;margin:6px 0 2px}.dots span{width:34px;height:6px;border-radius:3px;background:var(--line)}.dots span.on{background:var(--yel)}.dots span.done{background:var(--ok)}
+.total{font-size:14px;color:var(--mute)}
+code{background:#0a0a0c;border:1px solid var(--line);border-radius:6px;padding:2px 6px;direction:ltr;unicode-bidi:embed}
+.ltr{direction:ltr;text-align:left}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div><h1 data-t="title"></h1><div class="sub" data-t="sub"></div></div>
+    <div class="lang"><button data-l="he">עברית</button> <button data-l="en">English</button></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">1</span><span data-t="s1"></span></h2>
+    <ul class="tips" id="tips"></ul>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">2</span><span data-t="s2"></span></h2>
+    <div class="row"><select id="mic"></select><button class="b" id="start" data-t="micOn"></button><button class="b" id="noise" disabled data-t="noiseBtn"></button></div>
+    <div class="meter"><span class="zone"></span><i id="lvl"></i></div>
+    <div class="msg" id="micMsg" data-t="micHint"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">3</span><span data-t="s3"></span></h2>
+    <div class="dots" id="dots"></div>
+    <div class="msg" id="cardMsg"></div>
+    <div class="prompter" id="prompter"></div>
+    <div class="count" id="count"></div>
+    <div class="row">
+      <button class="b primary" id="rec" disabled data-t="rec"></button>
+      <button class="b" id="stop" disabled data-t="stop"></button>
+      <button class="b" id="prev" data-t="prev"></button>
+      <button class="b" id="next" data-t="next"></button>
+      <span class="total" id="timer"></span>
+    </div>
+    <div class="takes" id="takes"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">4</span><span data-t="s4"></span></h2>
+    <div class="total" id="sum"></div>
+    <div class="row" style="margin-top:10px"><button class="b primary" id="save" disabled data-t="save"></button></div>
+    <div class="msg" id="saveMsg"></div>
+  </div>
+</div>
+
+<script>
+const T={he:{
+ title:"מקליטים את הקול שלכם",sub:"דקה אחת של דיבור נקי מספיקה כדי לשבט קול ב-ElevenLabs. העמוד הזה עוזר להקליט אותה טוב, וההקלטות נשמרות רק במחשב שלכם.",
+ s1:"לפני שמתחילים",tips:["חדר שקט עם וילונות, שטיח או ספה. בלי מזגן, מאוורר או מקרר ברקע.","המיקרופון במרחק כף יד מהפה, קצת מהצד. אוזניות עם מיקרופון עובדות מצוין.","מדברים כמו שרוצים שהקול המשובט יישמע: אותו טון, אותו קצב, אותה אנרגיה.","לא מושלם זה בסדר. נשימה או טעות קטנה לא מפריעות. מעדה גדולה? מקליטים את הכרטיס שוב.","משבטים רק את הקול שלכם, או קול שיש לכם עליו אישור בכתב."],
+ s2:"בודקים את המיקרופון",micOn:"הפעלת מיקרופון",noiseBtn:"בדיקת רעש רקע (5 שניות שקט)",micHint:"מדברים רגיל: הפס צריך להגיע לאזור המסומן.",
+ s3:"קוראים את הכרטיסים",rec:"● הקלטה",stop:"■ עצירה",prev:"הקודם",next:"הבא",
+ s4:"שומרים",save:"שמירת ההקלטות הטובות",
+ lvlLow:"חלש מדי: מקרבים את המיקרופון או מדברים קצת יותר חזק.",lvlHigh:"חזק מדי: מרחיקים מעט את המיקרופון.",lvlOk:"עוצמה טובה.",
+ noiseWait:"שקט מוחלט 5 שניות...",noiseOk:"החדר שקט. מעולה.",noiseMid:"יש רעש רקע קל. אפשר להמשיך, אבל חדר שקט יותר ייתן שיבוט טוב יותר.",noiseBad:"רעש רקע חזק. כדאי לכבות מזגן או מאוורר, או לעבור לחדר אחר.",
+ card:(i,n)=>`כרטיס ${i} מתוך ${n}. קוראים בקול רגיל, בלי למהר.`,
+ qOk:"טייק טוב",qQuiet:"חלש מדי",qClip:"נחתך, חזק מדי",qShort:"קצר מדי",qNoise:"רעש רקע",
+ keep:"שומרים",drop:"מוחקים",total:(s,n)=>`נבחרו ${n} טייקים, ${s} שניות. מומלץ 60 עד 120 שניות.`,
+ saving:"שומר...",saved:(o)=>`נשמר בתיקייה ${o}. עכשיו חוזרים ל-Claude Code ואומרים: "תשבט את הקול שלי מההקלטות בתיקייה voice-samples".`,
+ needMic:"צריך לאשר גישה למיקרופון בדפדפן.",
+ cards:["שלום, אני רוצה שתכירו את הקול שלי. הקצב רגיל, לא מהר מדי ולא לאט מדי, בדיוק כמו בשיחה עם חבר. בבוקר יש קפה, בצהריים כמה פרויקטים, ובערב הליכה קצרה בשכונה.","כמה זה עולה? ומתי זה מגיע? אלה שתי השאלות ששומעים הכי הרבה. התשובה פשוטה: מאה ועשרים שקלים, ומשלוח תוך שלושה ימי עסקים. ואם משהו לא מתאים, מחזירים בלי שאלות.","היום הראשון בעבודה תמיד מרגש. קצת לחץ, הרבה התרגשות ושאלות בלי סוף. עם הזמן מבינים שכל התחלה קשה, ושהדבר הכי חשוב הוא פשוט להמשיך. אז קדימה, בואו נתחיל."]},
+en:{
+ title:"Record your voice",sub:"One minute of clean speech is enough to clone a voice in ElevenLabs. This page helps you record it well, and the takes stay on your computer.",
+ s1:"Before you start",tips:["A quiet room with curtains, a rug or a sofa. No air conditioner, fan or fridge humming.","Microphone about a hand's width from your mouth, slightly to the side. A headset mic works great.","Speak the way you want the clone to sound: same tone, same pace, same energy.","Not perfect is fine. A breath or a small slip doesn't matter. A big stumble? Record that card again.","Only clone your own voice, or one you have written permission for."],
+ s2:"Check the microphone",micOn:"Turn on microphone",noiseBtn:"Room noise check (5 seconds of silence)",micHint:"Speak normally: the bar should reach the marked zone.",
+ s3:"Read the cards",rec:"● Record",stop:"■ Stop",prev:"Previous",next:"Next",
+ s4:"Save",save:"Save the good takes",
+ lvlLow:"Too quiet: move closer or speak a little louder.",lvlHigh:"Too loud: move the mic back a bit.",lvlOk:"Good level.",
+ noiseWait:"Stay completely silent for 5 seconds...",noiseOk:"The room is quiet. Great.",noiseMid:"Some background noise. You can go on, but a quieter room gives a better clone.",noiseBad:"Loud background noise. Turn off the AC or fan, or move to another room.",
+ card:(i,n)=>`Card ${i} of ${n}. Read in your normal voice, no rush.`,
+ qOk:"Good take",qQuiet:"Too quiet",qClip:"Clipped, too loud",qShort:"Too short",qNoise:"Background noise",
+ keep:"Keep",drop:"Delete",total:(s,n)=>`${n} takes kept, ${s} seconds. Aim for 60 to 120 seconds.`,
+ saving:"Saving...",saved:(o)=>`Saved in ${o}. Now go back to Claude Code and say: "Clone my voice from the recordings in voice-samples".`,
+ needMic:"Please allow microphone access in the browser.",
+ cards:["Hi, I'd like you to get to know my voice. I'm speaking at a normal pace, not too fast and not too slow, just like talking with a friend. In the morning I have coffee, in the afternoon I work on a few projects, and in the evening I like a short walk.","How much does it cost? And when does it arrive? Those are the two questions people ask the most. The answer is simple: forty dollars, delivered within three business days. And if something isn't right, you can send it back, no questions asked.","I remember my first day at work. I was a little nervous, but also really excited. Today I know that every beginning is hard, and the most important thing is simply to keep going. So come on, let's begin."]}};
+let L=new URLSearchParams(location.search).get('lang')||"__LANG__"; if(!T[L])L="he";
+const $=id=>document.getElementById(id);
+let stream,ctx,src,proc,analyser,recBuf=[],recording=false,rate=48000,noiseFloor=null,cardI=0,takes=[],t0=0,timerH;
+function tr(){const t=T[L];document.documentElement.lang=L;document.documentElement.dir=L==="he"?"rtl":"ltr";
+ document.querySelectorAll('[data-t]').forEach(e=>{const v=t[e.dataset.t];if(typeof v==="string")e.textContent=v});
+ $('tips').innerHTML=t.tips.map(x=>`<li>${x}</li>`).join('');document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===L));showCard();renderTakes()}
+document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>{L=b.dataset.l;tr()});
+function showCard(){const c=T[L].cards;cardI=Math.max(0,Math.min(cardI,c.length-1));$('prompter').textContent=c[cardI];$('prompter').dir=L==="he"?"rtl":"ltr";
+ $('cardMsg').textContent=T[L].card(cardI+1,c.length);$('dots').innerHTML=c.map((_,i)=>`<span class="${i===cardI?'on':takes.some(k=>k.card===i&&k.keep)?'done':''}"></span>`).join('')}
+$('prev').onclick=()=>{cardI--;showCard()};$('next').onclick=()=>{cardI++;showCard()};
+async function listMics(){const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==="audioinput");$('mic').innerHTML=d.map(x=>`<option value="${x.deviceId}">${x.label||'Microphone'}</option>`).join('')}
+$('start').onclick=async()=>{try{if(stream)stream.getTracks().forEach(t=>t.stop());
+ stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:$('mic').value||undefined,echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}});
+ await listMics();ctx=ctx||new AudioContext();rate=ctx.sampleRate;src&&src.disconnect();src=ctx.createMediaStreamSource(stream);analyser=ctx.createAnalyser();analyser.fftSize=2048;
+ proc=ctx.createScriptProcessor(4096,1,1);proc.onaudioprocess=e=>{if(recording)recBuf.push(new Float32Array(e.inputBuffer.getChannelData(0)))};
+ src.connect(analyser);src.connect(proc);proc.connect(ctx.destination);$('rec').disabled=false;$('noise').disabled=false;meter()}catch(e){$('micMsg').textContent=T[L].needMic;$('micMsg').className='msg bad'}};
+$('mic').onchange=()=>stream&&$('start').onclick();
+function rms(a){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];return Math.sqrt(s/a.length)}
+const db=x=>20*Math.log10(Math.max(x,1e-6));
+function meter(){const a=new Float32Array(analyser.fftSize);(function f(){analyser.getFloatTimeDomainData(a);const d=db(rms(a));const w=Math.max(0,Math.min(100,(d+60)/60*100));$('lvl').style.width=w+'%';
+ if(!recording&&d>-45){const m=$('micMsg');if(d<-30){m.textContent=T[L].lvlLow;m.className='msg warn'}else if(d>-8){m.textContent=T[L].lvlHigh;m.className='msg bad'}else{m.textContent=T[L].lvlOk;m.className='msg good'}}requestAnimationFrame(f)})()}
+$('noise').onclick=()=>{const m=$('micMsg');m.textContent=T[L].noiseWait;m.className='msg warn';const a=new Float32Array(analyser.fftSize);let v=[];const h=setInterval(()=>{analyser.getFloatTimeDomainData(a);v.push(rms(a))},100);
+ setTimeout(()=>{clearInterval(h);v.sort((x,y)=>x-y);noiseFloor=db(v[Math.floor(v.length/2)]);m.className='msg '+(noiseFloor<-58?'good':noiseFloor<-48?'warn':'bad');m.textContent=(noiseFloor<-58?T[L].noiseOk:noiseFloor<-48?T[L].noiseMid:T[L].noiseBad)+` (${noiseFloor.toFixed(0)} dB)`},5000)};
+$('rec').onclick=()=>{let n=3;$('rec').disabled=true;$('count').textContent=n;const h=setInterval(()=>{n--;if(n>0){$('count').textContent=n}else{clearInterval(h);$('count').textContent='';
+ recBuf=[];recording=true;t0=Date.now();$('prompter').classList.add('rec');$('stop').disabled=false;timerH=setInterval(()=>$('timer').textContent=((Date.now()-t0)/1000).toFixed(0)+'s',250)}},800)};
+$('stop').onclick=()=>{recording=false;clearInterval(timerH);$('timer').textContent='';$('prompter').classList.remove('rec');$('stop').disabled=true;$('rec').disabled=false;
+ const len=recBuf.reduce((s,b)=>s+b.length,0);const pcm=new Float32Array(len);let o=0;recBuf.forEach(b=>{pcm.set(b,o);o+=b.length});
+ const q=judge(pcm);takes.push({card:cardI,pcm,q,keep:q.ok,url:URL.createObjectURL(wav(pcm,rate)),sec:len/rate});renderTakes();showCard();
+ if(q.ok&&cardI<T[L].cards.length-1){cardI++;showCard()}};
+function judge(p){const sec=p.length/rate;let peak=0,clip=0;for(let i=0;i<p.length;i++){const a=Math.abs(p[i]);if(a>peak)peak=a;if(a>.985)clip++}
+ const fr=Math.floor(rate*.05),lv=[];for(let i=0;i+fr<=p.length;i+=fr)lv.push(rms(p.subarray(i,i+fr)));lv.sort((a,b)=>a-b);
+ const speech=db(lv[Math.floor(lv.length*.9)]||0),floor=db(lv[Math.floor(lv.length*.1)]||0);const issues=[];
+ if(sec<8)issues.push('qShort');if(speech<-32)issues.push('qQuiet');if(clip>rate*.002)issues.push('qClip');if(floor>-48)issues.push('qNoise');
+ return{ok:issues.length===0,issues,speech,floor,sec}}
+function renderTakes(){const t=T[L];$('takes').innerHTML=takes.map((k,i)=>`<div class="take"><b>#${k.card+1}</b> ${k.sec.toFixed(0)}s <span class="${k.q.ok?'good':'warn'}">${k.q.ok?t.qOk:k.q.issues.map(x=>t[x]).join(' · ')}</span><audio controls src="${k.url}"></audio>
+ <label><input type="checkbox" data-i="${i}" ${k.keep?'checked':''}> ${t.keep}</label><button class="b" data-d="${i}">${t.drop}</button></div>`).join('');
+ const kept=takes.filter(k=>k.keep);$('sum').textContent=t.total(kept.reduce((s,k)=>s+k.sec,0).toFixed(0),kept.length);$('save').disabled=!kept.length}
+$('takes').onchange=e=>{if(e.target.dataset.i){takes[+e.target.dataset.i].keep=e.target.checked;renderTakes();showCard()}};
+$('takes').onclick=e=>{if(e.target.dataset.d){takes.splice(+e.target.dataset.d,1);renderTakes();showCard()}};
+function wav(p,sr){const b=new ArrayBuffer(44+p.length*2),v=new DataView(b);const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+p.length*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,p.length*2,true);
+ for(let i=0;i<p.length;i++){const s=Math.max(-1,Math.min(1,p[i]));v.setInt16(44+i*2,s<0?s*0x8000:s*0x7fff,true)}return new Blob([b],{type:'audio/wav'})}
+$('save').onclick=async()=>{const t=T[L];$('saveMsg').textContent=t.saving;$('save').disabled=true;
+ for(const k of takes.filter(k=>k.keep)){await fetch('/save?name=voice',{method:'POST',body:wav(k.pcm,rate)})}
+ const r=await (await fetch('/done',{method:'POST'})).json();$('saveMsg').textContent=t.saved(r.out);$('saveMsg').className='msg good'};
+navigator.mediaDevices?.enumerateDevices&&listMics();tr();
+</script>
+</body>
+</html>

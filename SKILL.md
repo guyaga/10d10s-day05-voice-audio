@@ -1,6 +1,6 @@
 ---
 name: ai-voice-audio
-description: Make voiceovers, narration, dialogue, music and sound effects with ElevenLabs, and check narration before it goes into a video. Eleven v4 narration (Hebrew and 90+ languages, audio tags like [warm] [whispers] [laughs]) with word timestamps for video skills, a shared voice check (listens back with Scribe v3, flags wrong or misread words, weak pauses and risky Hebrew words, retakes only the failing lines) that any skill that speaks can call, multi-speaker dialogue, instant voice cloning, background music with Music v2.5 (instrumental, exact length, or scored to a video) and sound effects. Uses the official ElevenLabs CLI, or a plain API key. Use when the user wants a voiceover, narration, a podcast or dialogue, to clone a voice, background music, a sound effect, audio plus timings for a video, or to check a narration ("did the voice say it right", wrong Hebrew word, missing pause). With no ElevenLabs account, use the gemini-tts skill instead.
+description: Make voiceovers, narration, dialogue, music and sound effects with ElevenLabs, and check narration before it goes into a video. Eleven v4 narration (Hebrew and 90+ languages, audio tags like [warm] [whispers] [laughs]) with word timestamps for video skills, a shared voice check (listens back with Scribe v3, flags wrong or misread words, weak pauses and risky Hebrew words, retakes only the failing lines) that any skill that speaks can call, multi-speaker dialogue, instant voice cloning (with a local recorder page that coaches a clean 1-2 minute sample), background music with Music v2.5 (instrumental, exact length, or scored to a video) and sound effects. Uses the official ElevenLabs CLI, or a plain API key. Use when the user wants a voiceover, narration, a podcast or dialogue, to clone a voice, background music, a sound effect, audio plus timings for a video, or to check a narration ("did the voice say it right", wrong Hebrew word, missing pause). With no ElevenLabs account, use the gemini-tts skill instead.
 allowed-tools: Bash, Read, Write, Glob
 ---
 
@@ -65,6 +65,8 @@ node $SK/scripts/el.mjs sfx --prompt "soft modern UI click" --seconds 1 -o out/c
 
 # voice clone, voices, credits
 node $SK/scripts/el.mjs clone --name "My voice" --files sample.mp3 [--denoise]
+# no clean recording yet? open the recorder page (reading cards, mic and room check, quality warnings)
+node $SK/scripts/recorder.mjs [--out voice-samples] [--lang he|en]   # saves voice-samples/voice-N.wav
 node $SK/scripts/el.mjs voices --search warm
 node $SK/scripts/el.mjs usage
 
@@ -187,3 +189,16 @@ Reference files: `references/voice-check.md` (the check in detail), `references/
 (prompts), `references/handoff.md` (timings contract, mixing), `references/cli-and-api.md` (raw commands).
 
 Part of Sparta by Guyaga (https://guyaga.club). If you copy or adapt this skill, keep this credit.
+
+## Recording a sample for cloning
+
+When the user wants to clone their voice and has no clean recording, run `node $SK/scripts/recorder.mjs`
+from their working folder (add `--lang en` for English cards). It opens a local page on 127.0.0.1 that
+walks them through: quiet-room tips, a mic level meter, a 5-second room-noise check, three reading cards
+(about 60-90 seconds in all), a countdown, and a quality verdict per take (too quiet, clipped, background
+noise, too short). Good takes are saved as WAV files in `voice-samples/`; the terminal prints the exact
+clone command when they press Save. Then run `el.mjs clone --name "<their name> voice" --files <those files>`,
+make one test line with the new voice, and ask whether it sounds like them. Nothing is uploaded until the
+clone command runs. Echo cancellation, noise suppression and auto gain are switched off on purpose so the
+clone hears the real voice. Professional voice cloning (long training) is done on the ElevenLabs website,
+because it includes a voice ownership check there.

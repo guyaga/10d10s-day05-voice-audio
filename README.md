@@ -106,6 +106,8 @@ Useful tags: `[warm]` `[excited]` `[sad]` `[sarcastic]` `[whispers]` `[shouting]
 
 ## Voice cloning tips
 
+No good recording yet? Ask Claude to "open the voice recorder". A local page coaches you: reading cards in Hebrew or English, a mic and room-noise check, and a verdict on every take. The good takes are saved in `voice-samples/`, ready to clone. Nothing leaves your computer until the clone runs.
+
 1. 1-2 minutes of clear speech, one speaking style.
 2. Quiet room, no echo, same mic distance. v4 copies noise and room sound too.
 3. Speak the way you want the clone to sound.

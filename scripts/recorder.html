@@ -108,7 +108,7 @@ en:{
  cards:["Hi, I'd like you to get to know my voice. I'm speaking at a normal pace, not too fast and not too slow, just like talking with a friend. In the morning I have coffee, in the afternoon I work on a few projects, and in the evening I like a short walk.","How much does it cost? And when does it arrive? Those are the two questions people ask the most. The answer is simple: forty dollars, delivered within three business days. And if something isn't right, you can send it back, no questions asked.","I remember my first day at work. I was a little nervous, but also really excited. Today I know that every beginning is hard, and the most important thing is simply to keep going. So come on, let's begin."]}};
 let L=new URLSearchParams(location.search).get('lang')||"__LANG__"; if(!T[L])L="he";
 const $=id=>document.getElementById(id);
-let stream,ctx,src,proc,analyser,recBuf=[],recording=false,rate=48000,noiseFloor=null,cardI=0,takes=[],t0=0,timerH;
+let holdMsg=0,stream,ctx,src,proc,analyser,recBuf=[],recording=false,rate=48000,noiseFloor=null,cardI=0,takes=[],t0=0,timerH;
 function tr(){const t=T[L];document.documentElement.lang=L;document.documentElement.dir=L==="he"?"rtl":"ltr";
  document.querySelectorAll('[data-t]').forEach(e=>{const v=t[e.dataset.t];if(typeof v==="string")e.textContent=v});
  $('tips').innerHTML=t.tips.map(x=>`<li>${x}</li>`).join('');document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===L));showCard();renderTakes()}
@@ -126,9 +126,9 @@ $('mic').onchange=()=>stream&&$('start').onclick();
 function rms(a){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];return Math.sqrt(s/a.length)}
 const db=x=>20*Math.log10(Math.max(x,1e-6));
 function meter(){const a=new Float32Array(analyser.fftSize);(function f(){analyser.getFloatTimeDomainData(a);const d=db(rms(a));const w=Math.max(0,Math.min(100,(d+60)/60*100));$('lvl').style.width=w+'%';
- if(!recording&&d>-45){const m=$('micMsg');if(d<-30){m.textContent=T[L].lvlLow;m.className='msg warn'}else if(d>-8){m.textContent=T[L].lvlHigh;m.className='msg bad'}else{m.textContent=T[L].lvlOk;m.className='msg good'}}requestAnimationFrame(f)})()}
-$('noise').onclick=()=>{const m=$('micMsg');m.textContent=T[L].noiseWait;m.className='msg warn';const a=new Float32Array(analyser.fftSize);let v=[];const h=setInterval(()=>{analyser.getFloatTimeDomainData(a);v.push(rms(a))},100);
- setTimeout(()=>{clearInterval(h);v.sort((x,y)=>x-y);noiseFloor=db(v[Math.floor(v.length/2)]);m.className='msg '+(noiseFloor<-58?'good':noiseFloor<-48?'warn':'bad');m.textContent=(noiseFloor<-58?T[L].noiseOk:noiseFloor<-48?T[L].noiseMid:T[L].noiseBad)+` (${noiseFloor.toFixed(0)} dB)`},5000)};
+ if(!recording&&!holdMsg&&d>-45){const m=$('micMsg');if(d<-30){m.textContent=T[L].lvlLow;m.className='msg warn'}else if(d>-8){m.textContent=T[L].lvlHigh;m.className='msg bad'}else{m.textContent=T[L].lvlOk;m.className='msg good'}}requestAnimationFrame(f)})()}
+$('noise').onclick=()=>{holdMsg=1;const m=$('micMsg');m.textContent=T[L].noiseWait;m.className='msg warn';const a=new Float32Array(analyser.fftSize);let v=[];const h=setInterval(()=>{analyser.getFloatTimeDomainData(a);v.push(rms(a))},100);
+ setTimeout(()=>{clearInterval(h);v.sort((x,y)=>x-y);noiseFloor=db(v[Math.floor(v.length/2)]);m.className='msg '+(noiseFloor<-58?'good':noiseFloor<-48?'warn':'bad');m.textContent=(noiseFloor<-58?T[L].noiseOk:noiseFloor<-48?T[L].noiseMid:T[L].noiseBad)+` (${noiseFloor.toFixed(0)} dB)`;setTimeout(()=>holdMsg=0,6000)},5000)};
 $('rec').onclick=()=>{let n=3;$('rec').disabled=true;$('count').textContent=n;const h=setInterval(()=>{n--;if(n>0){$('count').textContent=n}else{clearInterval(h);$('count').textContent='';
  recBuf=[];recording=true;t0=Date.now();$('prompter').classList.add('rec');$('stop').disabled=false;timerH=setInterval(()=>$('timer').textContent=((Date.now()-t0)/1000).toFixed(0)+'s',250)}},800)};
 $('stop').onclick=()=>{recording=false;clearInterval(timerH);$('timer').textContent='';$('prompter').classList.remove('rec');$('stop').disabled=true;$('rec').disabled=false;

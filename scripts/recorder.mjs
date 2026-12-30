@@ -46,7 +46,7 @@ const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/done") {
     const files = readdirSync(OUT).filter((f) => f.endsWith(".wav")).map((f) => join(OUT, f));
     console.log("\nRecording finished. Files for cloning:\n" + files.map((f) => "  " + f).join("\n"));
-    console.log(`\nNext: node el.mjs clone --name "My voice" --files ${files.map((f) => `"${f}"`).join(",")}`);
+    console.log(`\nNext: node el.mjs clone --name "My voice" --files "${files.join(",")}"`);
     res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ ok: true, files, out: OUT }));
     return;
   }

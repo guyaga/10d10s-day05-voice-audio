@@ -1,6 +1,6 @@
 ---
 name: ai-voice-audio
-description: Make voiceovers, narration, dialogue, music and sound effects with ElevenLabs. Eleven v4 narration (Hebrew and 90+ languages, audio tags like [warm] [whispers] [laughs]) with word timestamps for video skills, multi-speaker dialogue, instant voice cloning, background music with Music v2.5 (instrumental, exact length, or scored to a video) and sound effects. Uses the official ElevenLabs CLI, or a plain API key. Use when the user wants a voiceover, narration, a podcast or dialogue, to clone a voice, background music, a sound effect, or audio plus timings for a video. With no ElevenLabs account, use the gemini-tts skill instead.
+description: Make voiceovers, narration, dialogue, music and sound effects with ElevenLabs, and check narration before it goes into a video. Eleven v4 narration (Hebrew and 90+ languages, audio tags like [warm] [whispers] [laughs]) with word timestamps for video skills, a shared voice check (listens back with Scribe v3, flags wrong or misread words, weak pauses and risky Hebrew words, retakes only the failing lines) that any skill that speaks can call, multi-speaker dialogue, instant voice cloning, background music with Music v2.5 (instrumental, exact length, or scored to a video) and sound effects. Uses the official ElevenLabs CLI, or a plain API key. Use when the user wants a voiceover, narration, a podcast or dialogue, to clone a voice, background music, a sound effect, audio plus timings for a video, or to check a narration ("did the voice say it right", wrong Hebrew word, missing pause). With no ElevenLabs account, use the gemini-tts skill instead.
 allowed-tools: Bash, Read, Write, Glob
 ---
 
@@ -103,9 +103,37 @@ sounds `[laughs] [sighs] [gasps] [clears throat]`, short scene directions `[Quie
 `...` adds a pause, CAPITALS add emphasis, short sentences speed up. There is no speed slider on v4.
 More tags and recipes: `references/voice-direction.md`.
 
-Before a big job, test one short line. On important jobs, check that no tag was read aloud. The
-`words` list is aligned to the script you sent, so it can't show that: transcribe the audio (Whisper or
-the `gemini-transcribe` skill) and compare with the script.
+Before a big job, test one short line. The `words` list is aligned to the script you sent, so it can't show a
+misread word or a tag read aloud: run the voice check (next section).
+
+## 3b. Voice check (run it on every narration before it goes into a video)
+
+One command for every skill that speaks (video pack, explainer, twin, papercuts, gemini-tts output too):
+
+```bash
+node $SK/scripts/el.mjs scan  --script lines/                      # free, BEFORE generating: risky words + spelling ideas
+node $SK/scripts/el.mjs check --script lines/ --audio lines/       # after generating: exit 0 = pass, 2 = fix needed
+node $SK/scripts/el.mjs check --script lines/ --audio lines/ --regen --voice <voice_id> --stability 0.6
+                                                                   # retake ONLY the failing lines, polish, check again (max 2 rounds)
+```
+
+- `--script`: a folder of `<id>.txt` (paired with `<id>.wav|.mp3` by name), or one file of `id: text` lines, or plain
+  lines. `--audio`: a folder, or one narration file (then the whole script is checked as one text).
+- It checks three things: **words** (Scribe v3 hears it back; nikud, final letters, vav/yod spelling, same-sound letters,
+  digits vs words, English terms and acronyms are matched fairly), **pauses** (silence at every `.` `:` `?` `!` under
+  0.35 s and every `,` under 0.15 s is flagged), and **risky words** (two readings, English terms, numbers, acronyms;
+  shown as "listen" rows, they pass unless `--strict`).
+- Output: a table `line | wrote | heard | problem | fix`, and `voice_check.json` beside the audio (heard words with times;
+  video skills can re-time subtitles from it). Cost: about $0.22 per hour of audio (a 45 s film is under $0.01).
+- **Fixes**: a `fixes.json` beside the script, `{"say": {"word": "how to write it for the voice"}, "ok": ["word"]}`.
+  `--regen` applies it; round 1 also adds a `[pause]` tag (or `...` at a comma) at a weak pause, round 2 splits the line
+  at its stops and commas and joins the parts with real silence.
+- **Nikud is a test, never automatic.** The same word can need different spellings per voice: in Dec 2026 nikud on
+  מַפִּית made one voice say מפיות, while another voice said מפת for the plain word and was exact with `מפִּית`. Try,
+  let the check decide, and keep what passes in `fixes.json`.
+- Between lines in an edit, leave room: a full stop needs about 0.4 s of real silence after the word's tail.
+  Check the mixed narration too (`--audio narration.wav`) after placing the lines.
+- No ElevenLabs: the check uses Gemini (`GEMINI_API_KEY`). Details: `references/voice-check.md`.
 
 ## 4. Hand-off to video skills (timestamps)
 
@@ -152,7 +180,8 @@ minutes of audio, tell the user the rough cost.
 | 401 / key refused | New key at elevenlabs.io → Developers → API keys, open a new terminal, run the doctor. |
 | 402 / plan | Music API is paid only. Offer the gemini-tts route for voice, or a music file the user owns. |
 | Hebrew sounds wrong | Was `--lang he` set and the model `eleven_v4`? Rewrite tricky words as they sound, regenerate only that line. |
-| A tag was read aloud | Shorter tag, right before the words, in square brackets. |
+| A tag was read aloud | Shorter tag, right before the words, in square brackets. The voice check shows it as an "extra" word. |
+| Check fails on a word twice | Put a spelling in `fixes.json` and `--regen`; still failing: another voice, or the user listens and accepts. |
 
-Reference files: `references/voice-direction.md` (tags, settings, voices), `references/music-sfx.md`
+Reference files: `references/voice-check.md` (the check in detail), `references/voice-direction.md` (tags, settings, voices), `references/music-sfx.md`
 (prompts), `references/handoff.md` (timings contract, mixing), `references/cli-and-api.md` (raw commands).

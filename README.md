@@ -11,6 +11,7 @@ A Claude Code skill that makes **voiceovers, narration, dialogue, music and soun
 - **Dialogue**: several voices in one file. **Voice cloning**: your own voice from a 1-2 minute recording.
 - **Music** with Music v2.5: instrumental beds at an exact length, or a score made from your video.
 - **Sound effects**: clicks, swooshes, room tone, from a sentence.
+- **Voice check**: listens back to a narration (Scribe v3), compares it with the script and flags wrong or misread words, weak pauses and risky Hebrew words, then retakes only the failing lines. Every skill that speaks can call it.
 
 Part of the video pack: it works on its own and hands audio plus timings to the video skills (explainer-video, motion-studio, ai-video-editor).
 
@@ -77,6 +78,9 @@ Make a 20-second two-person dialogue: Dana is excited about AI voices, Avi is sk
 ```
 ```
 Make 30 seconds of instrumental background music for a tech explainer.
+```
+```
+Check my narration in audio/lines against the script and fix only the lines that fail.
 ```
 ```
 Score this video with music: ./my-cut.mp4

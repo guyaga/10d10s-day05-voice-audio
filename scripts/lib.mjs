@@ -25,8 +25,16 @@ function readDotEnv(file) {
   }
 }
 
+// Windows: a key saved with setx lives in the User environment, which a terminal opened earlier does not see yet.
+function winUserEnv(name) {
+  if (!IS_WIN) return "";
+  const r = spawnSync("reg", ["query", "HKCU\\Environment", "/v", name], { encoding: "utf8", windowsHide: true });
+  const m = (r.stdout || "").match(new RegExp(`${name}\\s+REG_(?:EXPAND_)?SZ\\s+(.+)`));
+  return m ? m[1].trim() : "";
+}
+
+const good = (v) => v && !/your-api-key|^xi-\.\.\.$/i.test(v);
 export function findKey() {
-  const good = (v) => v && !/your-api-key|^xi-\.\.\.$/i.test(v);
   if (good(process.env.ELEVENLABS_API_KEY)) return { key: process.env.ELEVENLABS_API_KEY, source: "ELEVENLABS_API_KEY" };
   if (good(process.env.ELEVEN_API_KEY)) return { key: process.env.ELEVEN_API_KEY, source: "ELEVEN_API_KEY (old name, still works)" };
   for (const dir of [process.cwd(), SKILL_DIR]) {
@@ -35,7 +43,18 @@ export function findKey() {
       if (good(env[name])) return { key: env[name], source: `${name} in ${path.join(dir, ".env")}` };
     }
   }
+  for (const name of ["ELEVENLABS_API_KEY", "ELEVEN_API_KEY"]) {
+    const v = winUserEnv(name);
+    if (good(v)) return { key: v, source: `${name} (Windows user environment)` };
+  }
   return { key: "", source: "" };
+}
+
+// Any other key (GEMINI_API_KEY for the check's fallback): environment, .env, Windows user environment.
+export function envKey(name) {
+  if (good(process.env[name])) return process.env[name];
+  for (const dir of [process.cwd(), SKILL_DIR]) { const v = readDotEnv(path.join(dir, ".env"))[name]; if (good(v)) return v; }
+  return winUserEnv(name);
 }
 
 // ---------- CLI ----------

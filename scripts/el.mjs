@@ -93,7 +93,7 @@ function route(a) {
   if (key) return { via: "api", key, keySource: source };
   die(
     "No ElevenLabs connection yet.",
-    "run  node scripts/doctor.mjs  for the next step. No ElevenLabs account? The gemini-tts skill is the free route (it uses the same GEMINI_API_KEY as the image skill)."
+    "run  node scripts/doctor.mjs  for the next step. No ElevenLabs account? The gemini-tts skill is the cheap pay-per-use alternative (it uses the same GEMINI_API_KEY as the image skill)."
   );
 }
 

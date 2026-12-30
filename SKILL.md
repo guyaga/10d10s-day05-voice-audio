@@ -25,7 +25,7 @@ lines to the user word for word. The routes, best first:
 2. **API key**: elevenlabs.io → Developers → API keys, saved as `ELEVENLABS_API_KEY`
    (Windows `setx ELEVENLABS_API_KEY "..."`, then a new terminal; mac/Linux `export` in the shell profile).
    The old name `ELEVEN_API_KEY` still works. A `.env` file in the working folder or skill folder works too.
-3. **No ElevenLabs at all**: hand off to the **gemini-tts** skill (free tier, same `GEMINI_API_KEY` as the
+3. **No ElevenLabs at all**: hand off to the **gemini-tts** skill (cheap, paid per use on the Gemini API, same `GEMINI_API_KEY` as the
    image skill, Hebrew included). Say so in one line, don't push a subscription.
 
 Never print, echo or commit a key. `--via cli|api` forces a route; the default `auto` takes the CLI when present.

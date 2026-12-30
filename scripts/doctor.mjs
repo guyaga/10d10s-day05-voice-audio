@@ -68,7 +68,7 @@ if (!plan && !next.length) {
   }
   next.push("Or paste a key instead (elevenlabs.io → Developers → API keys):");
   next.push(OS === "win" ? '    setx ELEVENLABS_API_KEY "your-key"     (then open a new terminal)' : '    export ELEVENLABS_API_KEY="your-key"   (add it to ~/.zshrc or ~/.bashrc)');
-  next.push("No ElevenLabs account and don't want one? Use the gemini-tts skill: free tier, same GEMINI_API_KEY as the image skill,");
+  next.push("No ElevenLabs account and don't want one? Use the gemini-tts skill: cheap, paid per use, same GEMINI_API_KEY as the image skill,");
   next.push("  Hebrew included: https://github.com/guyaga/gemini-tts-skill");
 }
 

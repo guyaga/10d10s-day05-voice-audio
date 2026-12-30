@@ -23,7 +23,7 @@ Part of the video pack: it works on its own and hands audio plus timings to the 
 - **What you need:** an ElevenLabs account and Node.js 18+. Recommended: the CLI, `npm install -g @elevenlabs/cli`, then `elevenlabs auth login`. Fallback: an API key in `ELEVENLABS_API_KEY` (the old `ELEVEN_API_KEY` still works). `node scripts/doctor.mjs` prints the next step. Music needs a paid plan (Starter, $5/mo and up).
 - **Cost:** the free plan (about 10,000 credits a month) covers narration and sound effects. API prices: narration about $0.08 per 1,000 characters (a 10-second Hebrew line is about 150 characters), music about $0.15 a minute, effects about $0.12 a minute.
 - **Time:** seconds for a narration line or sound effect; music takes longer (estimate).
-- **Works with:** explainer-video, motion-studio, ai-video-editor, the video pack (fal-ai-video-generation), happy-wan, twin-studio, gemini-tts (the free alternative).
+- **Works with:** explainer-video, motion-studio, ai-video-editor, the video pack (fal-ai-video-generation), happy-wan, twin-studio, gemini-tts (the cheap pay-per-use alternative).
 - **Install:** Members: copy the install prompt from the skill's page at guyaga.club. Or by hand: `git clone https://github.com/guyaga/10d10s-day05-voice-audio ~/.claude/skills/ai-voice-audio`
 
 ## What you need
@@ -35,7 +35,7 @@ Part of the video pack: it works on its own and hands audio plus timings to the 
 | **Node.js 18+** | Already there if you use Claude Code. **ffmpeg** is optional (checks lengths, mixes audio into video). |
 | **Cost** (API prices) | Narration about $0.08 per 1,000 characters (a 10-second Hebrew line ≈ 150 characters). Music about $0.15 a minute. Effects about $0.12 a minute. |
 
-**No ElevenLabs account?** Use the [gemini-tts skill](https://github.com/guyaga/gemini-tts-skill) instead: free tier, the same `GEMINI_API_KEY` as the image skill, Hebrew included.
+**No ElevenLabs account?** Use the [gemini-tts skill](https://github.com/guyaga/gemini-tts-skill) instead: a cheap alternative paid per use on the Gemini API, the same `GEMINI_API_KEY` as the image skill, Hebrew included.
 
 ## Install
 

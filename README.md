@@ -14,6 +14,17 @@ A Claude Code skill that makes **voiceovers, narration, dialogue, music and soun
 
 Part of the video pack: it works on its own and hands audio plus timings to the video skills (explainer-video, motion-studio, ai-video-editor).
 
+## At a glance
+
+- **What it makes:** audio files: narration and voiceovers with word timings (`.timings.json`), multi-voice dialogue, cloned-voice speech, instrumental music beds and sound effects.
+- **Good for:** Hebrew narration for a video or explainer; a two-person dialogue or podcast-style clip; background music at an exact length, or scored to your video; clicks, swooshes and room tone for an edit.
+- **Models and tools:** ElevenLabs Eleven v4 for speech (Hebrew works on v4), Music v2.5 for music, the ElevenLabs sound-effects model, instant voice cloning. Optional: ffmpeg to check lengths and mix audio into video.
+- **What you need:** an ElevenLabs account and Node.js 18+. Recommended: the CLI, `npm install -g @elevenlabs/cli`, then `elevenlabs auth login`. Fallback: an API key in `ELEVENLABS_API_KEY` (the old `ELEVEN_API_KEY` still works). `node scripts/doctor.mjs` prints the next step. Music needs a paid plan (Starter, $5/mo and up).
+- **Cost:** the free plan (about 10,000 credits a month) covers narration and sound effects. API prices: narration about $0.08 per 1,000 characters (a 10-second Hebrew line is about 150 characters), music about $0.15 a minute, effects about $0.12 a minute.
+- **Time:** seconds for a narration line or sound effect; music takes longer (estimate).
+- **Works with:** explainer-video, motion-studio, ai-video-editor, the video pack (fal-ai-video-generation), happy-wan, twin-studio, gemini-tts (the free alternative).
+- **Install:** Members: copy the install prompt from the skill's page at guyaga.club. Or by hand: `git clone https://github.com/guyaga/10d10s-day05-voice-audio ~/.claude/skills/ai-voice-audio`
+
 ## What you need
 
 | | |
@@ -115,3 +126,7 @@ Every narration can come with a `.timings.json` file (each word with its start a
 [ElevenLabs](https://elevenlabs.io) · [CLI](https://github.com/elevenlabs/cli) · [Eleven v4](https://elevenlabs.io/docs/overview/capabilities/text-to-speech) · [Music](https://elevenlabs.io/docs/overview/capabilities/music) · [Pricing](https://elevenlabs.io/pricing)
 
 MIT. By Guy Aga · [bestguy.ai](https://bestguy.ai)
+
+---
+
+Made by Guy Aga for **Sparta by Guyaga**, the Hebrew-first AI club at https://guyaga.club. Members get the step-by-step video for this skill, the courses, hourly AI news and the community.
